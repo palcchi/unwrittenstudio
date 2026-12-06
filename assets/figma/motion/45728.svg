@@ -1,0 +1,31 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="240" height="137" viewBox="0 0 240 137" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Easing curve">
+<g clip-path="url(#clip0_0_12)">
+<rect width="240" height="137" rx="6" fill="#F5F5F7"/>
+<g id="Graph grid">
+<rect width="1" height="137" transform="translate(60)" fill="#E5E5E9"/>
+</g>
+<g id="Graph grid_2">
+<rect width="240" height="1" transform="translate(0 34)" fill="#E5E5E9"/>
+</g>
+<g id="Graph grid_3">
+<rect width="1" height="137" transform="translate(120)" fill="#E5E5E9"/>
+</g>
+<g id="Graph grid_4">
+<rect width="240" height="1" transform="translate(0 68)" fill="#E5E5E9"/>
+</g>
+<g id="Graph grid_5">
+<rect width="1" height="137" transform="translate(180)" fill="#E5E5E9"/>
+</g>
+<g id="Graph grid_6">
+<rect width="240" height="1" transform="translate(0 102)" fill="#E5E5E9"/>
+</g>
+<path id="Vector" d="M16 119C112 119 128 18 224 18" stroke-width="2" stroke="#9747FF"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_12">
+<rect width="240" height="137" rx="6" fill="white"/>
+</clipPath>
+</defs>
+</svg>
