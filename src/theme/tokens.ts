@@ -1,26 +1,21 @@
-// Shared theme tokens — reconciled to the authoritative Figma file
-// https://www.figma.com/design/e63iUkl3nLeV147oKdfbfp/Unwritten-Studio-—-Product-Design
-// Frames 4:10 Home, 6:2 Design, 6:75 Motion (inspected via Figma MCP 2026-12-04).
-// Figma chrome is near-neutral grayscale; keep semantic names as aliases so
-// existing components converge without a rewrite. Distinct hues survive only
-// inside user content (layer fills) and destructive states.
+// Neutral editor surfaces and interaction colors.
 export const tokens = {
   color: {
     app: '#F0F0F0',
     panel: '#FFFFFF',
     sidebar: '#F8F8F8',
-    canvas: '#F0F0F0',
-    divider: '#D4D4D4',
-    dividerSoft: '#E5E5E5',
+    canvas: '#F5F5F5',
+    divider: '#E4E4E4',
+    dividerSoft: '#ECECEC',
     text: '#171717',
     textSecondary: '#525252',
     textMuted: '#737373',
-    // Primary action / selected state in Figma is near-black #262626.
-    accent: '#171717',
-    blueAction: '#262626',
-    accentSoft: '#E5E5E5',
-    accentBorder: '#D4D4D4',
-    accentText: '#171717',
+    // Blue marks primary actions and selected tools.
+    accent: '#0D99FF',
+    blueAction: '#0D99FF',
+    accentSoft: '#E5F4FF',
+    accentBorder: '#0D99FF',
+    accentText: '#007BE5',
     brand: '#262626',
     brandSoft: '#E5E5E5',
     coral: '#262626',
@@ -38,7 +33,7 @@ export const tokens = {
     playhead: '#171717',
     danger: '#B91C1C',
     dangerSoft: '#FEF2F2',
-    field: '#FFFFFF',
+    field: '#F5F5F5',
     chip: '#F8F8F8',
     hover: 'rgba(23, 23, 23, 0.045)',
     pressed: 'rgba(23, 23, 23, 0.09)',
@@ -48,18 +43,23 @@ export const tokens = {
     thumbCream: '#E5E5E5',
     gold: '#525252',
     green: '#525252',
-    primary: '#262626',
-    selected: '#E5E5E5',
+    primary: '#0D99FF',
+    selected: '#E5F4FF',
   },
   layout: {
     header: 56,
     menu: 32,
     leftPanel: 240,
     rail: 240,
-    rightPanel: 272,
-    radiusField: 4,
-    radiusButton: 4,
-    radiusCard: 4,
+    rightPanel: 296,
+    radiusField: 8,
+    radiusButton: 8,
+    radiusCard: 12,
+  },
+  shadow: {
+    panel: '0 2px 6px rgba(23, 23, 23, 0.06)',
+    dock: '0 4px 14px rgba(23, 23, 23, 0.12)',
+    raised: '0 1px 3px rgba(23, 23, 23, 0.12)',
   },
   space: {
     xs: 4,

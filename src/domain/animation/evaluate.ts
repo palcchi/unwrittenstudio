@@ -1,3 +1,4 @@
+import { aroundPivot, compose, identity, inverse, type Affine } from './affine';
 // Deterministic, pure animation evaluation. Playback, scrubbing and (future)
 // export all call evaluateCompositionAtTime so preview matches export.
 import type { DesignLayer } from '../design/document';
@@ -51,7 +52,7 @@ export function evaluateProperty(keyframes: Keyframe[], base: number, time: numb
   if (time >= last.time) return last.value;
   for (let i = 0; i < sorted.length - 1; i++) {
     const a = sorted[i], b = sorted[i + 1];
-    if (time >= a.time && time <= b.time) {
+    if (time >= a.time && time < b.time) {
       if (a.interpolation === 'hold') return a.value;
       const t = (time - a.time) / Math.max(0.0001, b.time - a.time);
       return a.value + (b.value - a.value) * ease(t, a);
@@ -96,21 +97,46 @@ export const anchoredPosition = (e: EvaluatedLayer) => ({
   y: e.y - e.anchorY * (e.scaleY * e.perspectiveScale - 1),
 });
 
-export function evaluateCompositionAtTime(comp: Composition, sources: Map<string, DesignLayer>, time: number): EvaluatedLayer[] {
-  const evaluated = comp.layers.filter((l) => l.visible).map((l) => evaluateMotionLayer(l, sources.get(l.sourceLayerId) ?? null, time, comp.camera.fov));
-  // Parenting (position inheritance): a child follows its parent's animated
-  // delta from the parent's Design base position, so unanimated parents leave
-  // children exactly at their designed layout. Cycles/missing parents ignored.
-  const byId = new Map(evaluated.map((e) => [e.motion.id, e]));
-  for (const e of evaluated) {
-    const parentId = e.motion.parentId;
-    if (!parentId || parentId === e.motion.id) continue;
-    const parent = byId.get(parentId);
-    if (!parent) continue;
-    const pBaseX = parent.source?.x ?? 0;
-    const pBaseY = parent.source?.y ?? 0;
-    e.x += parent.x - pBaseX;
-    e.y += parent.y - pBaseY;
+export function canParent(layers: MotionLayer[], child: string, candidate: string): boolean {
+  const byId = new Map(layers.map(layer => [layer.id, layer]));
+  const seen = new Set([child]);
+  let current = byId.get(candidate);
+  while (current) {
+    if (seen.has(current.id)) return false;
+    seen.add(current.id);
+    current = byId.get(current.parentId ?? '');
   }
-  return evaluated.sort((a, b) => a.z - b.z); // depth order when 3D, stable otherwise
+  return true;
+}
+
+export function evaluateCompositionAtTime(comp: Composition, sources: Map<string, DesignLayer>, time: number) {
+  const evaluated = comp.layers.map(layer => evaluateMotionLayer(layer, sources.get(layer.sourceLayerId) ?? null, time, comp.camera.fov));
+  const byId = new Map(evaluated.map(e => [e.motion.id, e]));
+  const deltas = new Map<string, Affine>();
+  const worlds = new Map<string, Affine>();
+  const visiting = new Set<string>();
+
+  function resolve(e: EvaluatedLayer): Affine {
+    const id = e.motion.id;
+    const cached = deltas.get(id);
+    if (cached) return cached;
+    visiting.add(id);
+    const parent = byId.get(e.motion.parentId ?? '');
+    const inherited = parent && !visiting.has(parent.motion.id) ? resolve(parent) : identity;
+    const src = e.source;
+    const cx = (src?.width ?? 0) / 2, cy = (src?.height ?? 0) / 2;
+    const local = aroundPivot(e.x, e.y, e.rotation, e.scaleX * e.perspectiveScale, e.scaleY * e.perspectiveScale, cx + e.anchorX, cy + e.anchorY);
+    const world = compose(inherited, local);
+    const rest = aroundPivot(src?.x ?? 0, src?.y ?? 0, src?.rotation ?? 0, src?.scaleX ?? 1, src?.scaleY ?? 1, cx + (e.motion.anchorX ?? 0), cy + (e.motion.anchorY ?? 0));
+    const restInverse = inverse(rest);
+    const delta = restInverse ? compose(world, restInverse) : compose(inherited, [1,0,0,1,e.x-(src?.x ?? 0),e.y-(src?.y ?? 0)]);
+    visiting.delete(id);
+    deltas.set(id, delta);
+    worlds.set(id, world);
+    return delta;
+  }
+  return evaluated.filter(e => e.motion.visible && !e.motion.orphaned && e.source?.visible).map(e => {
+    resolve(e);
+    return { ...e, matrix: worlds.get(e.motion.id)! };
+  }).sort((a,b) => a.z-b.z);
 }

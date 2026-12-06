@@ -32,6 +32,7 @@ export type MotionLayer = {
   is3D: boolean; // Classic 3D switch
   properties: AnimatedProperty[];
   textOverride?: string;
+  fillOverride?: string;
   parentId?: string | null; // MotionLayer id of the parent (AE parenting, position inheritance)
   anchorX?: number; anchorY?: number; // anchor point in source-layer pixels; keyframable via anchorX/anchorY
 };
@@ -48,7 +49,7 @@ export const defaultCamera = (): Camera => ({ x: 0, y: 0, z: 0, rotationX: 0, ro
 export const ANIMATABLE: AnimatableProperty[] = ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity', 'anchorX', 'anchorY', 'z', 'rotationX', 'rotationY'];
 export const is3DProperty = (p: AnimatableProperty) => p === 'z' || p === 'rotationX' || p === 'rotationY';
 
-export function createComposition(doc: DesignDocument, frameId: string, frameRate = 30, duration = 10): Composition | null {
+export function createComposition(doc: DesignDocument, frameId: string, frameRate = 30, duration = 10, demo = false): Composition | null {
   const frame = doc.layers.find((l) => l.id === frameId && l.type === 'frame');
   if (!frame) return null;
   const kf = (time: number, value: number): Keyframe => ({ id: createId('kf'), time, value, interpolation: 'ease-in-out' });
@@ -56,7 +57,7 @@ export function createComposition(doc: DesignDocument, frameId: string, frameRat
     .filter((l) => l.parentId === frameId && l.motionEnabled !== false)
     .map((l) => {
       const keyframes = (values: number[]) => [23, 149, 275].map((frame, i) => kf(frameToSeconds(frame, frameRate), values[i]));
-      const properties: AnimatedProperty[] = l.name === 'Headline'
+      const properties: AnimatedProperty[] = !demo ? [] : l.name === 'Headline'
         ? [
             { property: 'x', keyframes: keyframes([l.x, l.x + 30, l.x]) },
             { property: 'opacity', keyframes: keyframes([1, 1, 1]) },
@@ -69,7 +70,7 @@ export function createComposition(doc: DesignDocument, frameId: string, frameRat
       return {
         id: createId('mlayer'), sourceLayerId: l.id, name: l.name, visible: l.visible,
         locked: false, orphaned: false, is3D: false, properties, parentId: null, anchorX: 0, anchorY: 0,
-        ...(l.name === 'Caption' ? { textOverride: 'Animated layers remain independently editable.' } : {}),
+        ...(demo && l.name === 'Caption' ? { textOverride: 'Animated layers remain independently editable.' } : {}),
       };
     });
   return { id: createId('comp'), name: frame.name, sourceFrameId: frameId, width: frame.width, height: frame.height, frameRate, duration, background: frame.fill, layers, camera: defaultCamera(), lights: [{ id: createId('light'), name: 'Ambient 1', kind: 'ambient', x: 0, y: 0, z: 0, intensity: 1, color: '#FFFFFF' }], classic3D: false, schemaVersion: 2 };

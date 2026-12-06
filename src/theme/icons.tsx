@@ -1,321 +1,55 @@
-// Dependency-free line-icon set for Unwritten Studio chrome.
-// Replaces ad-hoc unicode glyphs (geometric shapes, arrows, dots) with one
-// consistent stroke style drawn from react-native primitives (web + native).
-// Canvas content (layer fills, keyframe diamonds on tracks) is NOT iconized:
-// diamonds on the timeline and axis labels are domain visuals, kept as-is.
-import { View } from 'react-native';
-import { Text } from './typography';
+import Svg, { Path } from 'react-native-svg';
 import { tokens as t } from './tokens';
 
-export type IconName =
-  | 'frame' | 'rect' | 'ellipse' | 'line' | 'text'
-  | 'eye' | 'eyeOff' | 'lock' | 'unlock'
-  | 'plus' | 'minus' | 'x' | 'check'
-  | 'chevL' | 'chevR' | 'chevD' | 'chevU'
-  | 'play' | 'pause' | 'stop' | 'skipBack' | 'skipFwd'
-  | 'clock' | 'layers' | 'layout' | 'grid' | 'list' | 'dots' | 'sync' | 'cube' | 'diamond'
-  | 'star' | 'search' | 'pen' | 'image' | 'hand' | 'comment' | 'move' | 'help' | 'external' | 'draft' | 'community';
+const paths = {
+  frame: 'M8 3v18 M16 3v18 M3 8h18 M3 16h18',
+  rect: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
+  ellipse: 'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0', line: 'M4 20L20 4',
+  text: 'M4 7V4h16v3 M12 4v16 M8 20h8',
+  eye: 'M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z M15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
+  eyeOff: 'M3 3l18 18 M10 5c7-1 12 7 12 7s-1 3-4 5 M6 6c-3 2-4 6-4 6s3 7 10 7c2 0 3 0 5-1 M10 10a3 3 0 0 0 4 4',
+  lock: 'M7 10V7a5 5 0 0 1 10 0v3 M6 10h12v11H6z M12 14v3',
+  unlock: 'M7 10V7a5 5 0 0 1 9-3 M6 10h12v11H6z M12 14v3',
+  plus: 'M12 5v14 M5 12h14', minus: 'M5 12h14', x: 'M6 6l12 12 M18 6L6 18', check: 'M5 12l4 4L19 6',
+  chevL: 'M15 5l-7 7 7 7', chevR: 'M9 5l7 7-7 7', chevD: 'M5 9l7 7 7-7', chevU: 'M5 15l7-7 7 7',
+  play: 'M8 4l12 8-12 8z', pause: 'M8 4v16 M16 4v16', stop: 'M6 6h12v12H6z',
+  skipBack: 'M5 5v14 M19 5l-10 7 10 7z', skipFwd: 'M19 5v14 M5 5l10 7-10 7z',
+  clock: 'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0 M12 6v6l4 2',
+  layers: 'M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5',
+  layout: 'M3 4h18v16H3z M9 4v16', grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  list: 'M9 5h12 M9 12h12 M9 19h12 M3 5h1 M3 12h1 M3 19h1',
+  dots: 'M5 12h.01 M12 12h.01 M19 12h.01', sync: 'M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M21 21v-5h-5',
+  cube: 'M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10',
+  diamond: 'M12 3l9 9-9 9-9-9z', star: 'M12 3l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
+  search: 'M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0 M15 15l6 6',
+  pen: 'M3 21l2-7L16 3l5 5-11 11z M14 5l5 5 M5 14l5 5',
+  image: 'M3 3h18v18H3z M3 16l6-6 7 7 3-3 2 2 M16 7h.01',
+  hand: 'M8 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v5c0 4-2 7-6 7h-1c-2 0-4-1-5-3l-4-6a1.5 1.5 0 0 1 2-2z',
+  comment: 'M21 4H3v14h5l4 4v-4h9z', move: 'M5 3l14 10-7 1-3 7z',
+  help: 'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0 M9 8a3 3 0 0 1 6 0c0 3-3 2-3 5 M12 17h.01',
+  external: 'M14 3h7v7 M21 3L10 14 M10 3H3v18h18v-7', draft: 'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6',
+  community: 'M15 7a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M5 21v-4a7 7 0 0 1 14 0v4 M3 9a3 3 0 0 1 3-3 M21 9a3 3 0 0 0-3-3',
+  undo: 'M9 5L4 10l5 5 M5 10h9a6 6 0 0 1 6 6v2', redo: 'M15 5l5 5-5 5 M19 10h-9a6 6 0 0 0-6 6v2',
+  export: 'M12 15V3 M7 8l5-5 5 5 M4 15v5h16v-5',
+  inspector: 'M3 4h18v16H3z M14 4v16 M17 8h2 M17 12h2',
+  duplicate: 'M8 3h13v13 M3 8h13v13H3z', trash: 'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
+  alignLeft: 'M4 3v18 M8 7h12v3H8z M8 14h8v3H8z',
+  alignCenterH: 'M12 3v18 M4 7h16v3H4z M7 14h10v3H7z',
+  alignRight: 'M20 3v18 M4 7h12v3H4z M8 14h8v3H8z',
+  alignTop: 'M3 4h18 M7 8h3v12H7z M14 8h3v8h-3z',
+  alignCenterV: 'M3 12h18 M7 4h3v16H7z M14 7h3v10h-3z',
+  alignBottom: 'M3 20h18 M7 4h3v12H7z M14 8h3v8h-3z',
+  distributeH: 'M3 4v16 M21 4v16 M7 8h3v8H7z M14 8h3v8h-3z',
+  distributeV: 'M4 3h16 M4 21h16 M8 7h8v3H8z M8 14h8v3H8z',
+  flipH: 'M12 3v18 M3 6l6 6-6 6z M21 6l-6 6 6 6z',
+  flipV: 'M3 12h18 M6 3l6 6 6-6z M6 21l6-6 6 6z',
+  rotation: 'M4 10a8 8 0 1 1 1 8 M4 4v6h6', radius: 'M4 20V10a6 6 0 0 1 6-6h10 M4 14h6 M14 4v6',
+};
 
-type Props = { name: IconName; size?: number; color?: string };
-
-export function Icon({ name, size = 14, color = t.color.textSecondary }: Props) {
-  const s = size;
-  const sw = Math.max(1.25, Math.round((s / 8) * 10) / 10);
-  const bar = (w: number, h = sw) => ({
-    width: w,
-    height: h,
-    backgroundColor: color,
-    borderRadius: h / 2,
-  });
-  const box: object = { width: s, height: s, alignItems: 'center', justifyContent: 'center' };
-
-  switch (name) {
-    case 'frame':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.78, height: s * 0.78, borderWidth: sw, borderColor: color, borderRadius: 2, alignItems: 'flex-start', justifyContent: 'flex-start', padding: 1.5 }}>
-            <View style={{ width: s * 0.2, height: s * 0.2, backgroundColor: color, borderRadius: 1 }} />
-          </View>
-        </View>
-      );
-    case 'rect':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.84, height: s * 0.6, borderWidth: sw, borderColor: color, borderRadius: 2 }} />
-        </View>
-      );
-    case 'ellipse':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.76, height: s * 0.76, borderWidth: sw, borderColor: color, borderRadius: s * 0.38 }} />
-        </View>
-      );
-    case 'line':
-      return (
-        <View style={box}>
-          <View style={[bar(s * 0.85), { transform: [{ rotate: '-32deg' }] }]} />
-        </View>
-      );
-    case 'text':
-      return (
-        <View style={box}>
-          <Text style={{ fontSize: s * 0.92, fontWeight: '800', color, lineHeight: s }}>T</Text>
-        </View>
-      );
-    case 'eye':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.95, height: s * 0.66, borderWidth: sw, borderColor: color, borderRadius: s * 0.33, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: s * 0.26, height: s * 0.26, backgroundColor: color, borderRadius: s * 0.13 }} />
-          </View>
-        </View>
-      );
-    case 'eyeOff':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.95, height: s * 0.66, borderWidth: sw, borderColor: color, borderRadius: s * 0.33, alignItems: 'center', justifyContent: 'center', overflow: 'visible' }}>
-            <View style={{ width: s * 0.26, height: s * 0.26, backgroundColor: color, borderRadius: s * 0.13 }} />
-          </View>
-          <View style={[bar(s * 1.02), { position: 'absolute', transform: [{ rotate: '-38deg' }] }]} />
-        </View>
-      );
-    case 'lock':
-      return (
-        <View style={[box, { flexDirection: 'column' }]}>
-          <View style={{ width: s * 0.44, height: s * 0.36, borderWidth: sw, borderColor: color, borderBottomWidth: 0, borderTopLeftRadius: s * 0.22, borderTopRightRadius: s * 0.22 }} />
-          <View style={{ width: s * 0.64, height: s * 0.46, borderWidth: sw, borderColor: color, borderRadius: 2, marginTop: -0.5 }} />
-        </View>
-      );
-    case 'unlock':
-      return (
-        <View style={[box, { flexDirection: 'column' }]}>
-          <View style={{ width: s * 0.44, height: s * 0.32, borderWidth: sw, borderColor: color, borderBottomWidth: 0, borderRightWidth: 0, borderTopLeftRadius: s * 0.22, marginLeft: -s * 0.2 }} />
-          <View style={{ width: s * 0.64, height: s * 0.46, borderWidth: sw, borderColor: color, borderRadius: 2, marginTop: -0.5 }} />
-        </View>
-      );
-    case 'plus':
-      return (
-        <View style={box}>
-          <View style={bar(s * 0.72)} />
-          <View style={[bar(s * 0.72), { position: 'absolute', transform: [{ rotate: '90deg' }] }]} />
-        </View>
-      );
-    case 'minus':
-      return (
-        <View style={box}>
-          <View style={bar(s * 0.72)} />
-        </View>
-      );
-    case 'x':
-      return (
-        <View style={box}>
-          <View style={[bar(s * 0.78), { position: 'absolute', transform: [{ rotate: '45deg' }] }]} />
-          <View style={[bar(s * 0.78), { position: 'absolute', transform: [{ rotate: '-45deg' }] }]} />
-        </View>
-      );
-    case 'check':
-      return (
-        <View style={[box, { flexDirection: 'row', alignItems: 'center' }]}>
-          <View style={[bar(s * 0.34), { transform: [{ rotate: '42deg' }], marginRight: -s * 0.06, marginTop: s * 0.12 }]} />
-          <View style={[bar(s * 0.62), { transform: [{ rotate: '-48deg' }], marginTop: -s * 0.06 }]} />
-        </View>
-      );
-    case 'chevL':
-    case 'chevR':
-    case 'chevD':
-    case 'chevU': {
-      const flip = name === 'chevL' ? -1 : 1;
-      const down = name === 'chevD';
-      if (name === 'chevU') {
-        return (
-          <View style={box}>
-            <View style={[bar(s * 0.52), { transform: [{ rotate: '45deg' }], marginBottom: -sw / 2 }]} />
-            <View style={[bar(s * 0.52), { transform: [{ rotate: '-45deg' }], marginTop: -sw / 2 }]} />
-          </View>
-        );
-      }
-      return (
-        <View style={box}>
-          <View style={[bar(s * 0.52), { transform: down ? [{ rotate: '45deg' }, { translateX: -s * 0.1 }] : [{ rotate: `${45 * flip}deg` }], marginBottom: down ? 0 : -sw / 2 }]} />
-          <View style={[bar(s * 0.52), { transform: down ? [{ rotate: '-45deg' }, { translateX: s * 0.1 }] : [{ rotate: `${-45 * flip}deg` }], marginTop: down ? -sw : -sw / 2 }]} />
-        </View>
-      );
-    }
-    case 'play':
-      return (
-        <View style={box}>
-          <View style={{ width: 0, height: 0, borderTopWidth: s * 0.32, borderTopColor: 'transparent', borderBottomWidth: s * 0.32, borderBottomColor: 'transparent', borderLeftWidth: s * 0.52, borderLeftColor: color, marginLeft: s * 0.08 }} />
-        </View>
-      );
-    case 'pause':
-      return (
-        <View style={[box, { flexDirection: 'row', gap: s * 0.22 }]}>
-          <View style={bar(sw * 1.5, s * 0.66)} />
-          <View style={bar(sw * 1.5, s * 0.66)} />
-        </View>
-      );
-    case 'skipBack':
-      return (
-        <View style={[box, { flexDirection: 'row', alignItems: 'center' }]}>
-          <View style={bar(sw * 1.5, s * 0.66)} />
-          <View style={{ width: 0, height: 0, borderTopWidth: s * 0.3, borderTopColor: 'transparent', borderBottomWidth: s * 0.3, borderBottomColor: 'transparent', borderRightWidth: s * 0.48, borderRightColor: color, marginLeft: s * 0.08 }} />
-        </View>
-      );
-    case 'skipFwd':
-      return (
-        <View style={[box, { flexDirection: 'row', alignItems: 'center' }]}>
-          <View style={{ width: 0, height: 0, borderTopWidth: s * 0.3, borderTopColor: 'transparent', borderBottomWidth: s * 0.3, borderBottomColor: 'transparent', borderLeftWidth: s * 0.48, borderLeftColor: color, marginRight: s * 0.08 }} />
-          <View style={bar(sw * 1.5, s * 0.66)} />
-        </View>
-      );
-    case 'clock':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.82, height: s * 0.82, borderWidth: sw, borderColor: color, borderRadius: s * 0.41, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={[bar(sw, s * 0.3), { position: 'absolute', top: s * 0.1 }]} />
-            <View style={[bar(s * 0.24, sw), { position: 'absolute', right: s * 0.12, top: s * 0.36 }]} />
-          </View>
-        </View>
-      );
-    case 'layers':
-      return (
-        <View style={[box, { flexDirection: 'column' }]}>
-          <View style={{ width: s * 0.4, height: s * 0.4, borderWidth: sw, borderColor: color, transform: [{ rotate: '45deg' }], borderRadius: 1 }} />
-          <View style={{ width: s * 0.4, height: s * 0.4, borderWidth: sw, borderColor: color, transform: [{ rotate: '45deg' }], borderRadius: 1, marginTop: -s * 0.14 }} />
-        </View>
-      );
-    case 'grid':
-      return (
-        <View style={[box, { flexDirection: 'row', flexWrap: 'wrap', gap: s * 0.12, width: s * 0.8, height: s * 0.8, alignContent: 'center', justifyContent: 'center' }]}>
-          {[0, 1, 2, 3].map((i) => <View key={i} style={{ width: s * 0.32, height: s * 0.32, backgroundColor: color, borderRadius: 1.5 }} />)}
-        </View>
-      );
-    case 'list':
-      return (
-        <View style={[box, { flexDirection: 'column', gap: s * 0.18, alignItems: 'flex-start', paddingLeft: s * 0.1 }]}>
-          {[0.8, 0.62, 0.72].map((w, i) => <View key={i} style={bar(s * w)} />)}
-        </View>
-      );
-    case 'dots':
-      return (
-        <View style={[box, { flexDirection: 'row', gap: s * 0.18 }]}>
-          {[0, 1, 2].map((i) => <View key={i} style={{ width: sw * 1.7, height: sw * 1.7, backgroundColor: color, borderRadius: sw }} />)}
-        </View>
-      );
-    case 'sync':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.78, height: s * 0.78, borderWidth: sw, borderColor: color, borderTopColor: 'transparent', borderRadius: s * 0.39, transform: [{ rotate: '40deg' }] }} />
-          <View style={{ position: 'absolute', top: s * 0.02, right: s * 0.04, width: 0, height: 0, borderLeftWidth: s * 0.2, borderLeftColor: 'transparent', borderRightWidth: s * 0.2, borderRightColor: 'transparent', borderBottomWidth: s * 0.3, borderBottomColor: color }} />
-        </View>
-      );
-    case 'cube':
-      return (
-        <View style={box}>
-          <View style={{ position: 'absolute', width: s * 0.56, height: s * 0.56, borderWidth: sw, borderColor: color, borderRadius: 1.5, top: s * 0.06, left: s * 0.06, opacity: 0.55 }} />
-          <View style={{ position: 'absolute', width: s * 0.56, height: s * 0.56, borderWidth: sw, borderColor: color, borderRadius: 1.5, bottom: s * 0.06, right: s * 0.06, backgroundColor: t.color.panel }} />
-        </View>
-      );
-    case 'diamond':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.55, height: s * 0.55, backgroundColor: color, transform: [{ rotate: '45deg' }], borderRadius: 1 }} />
-        </View>
-      );
-    case 'stop':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.52, height: s * 0.52, borderWidth: sw, borderColor: color, borderRadius: 1.5 }} />
-        </View>
-      );
-    case 'star':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.72, height: s * 0.72, borderWidth: sw, borderColor: color, borderRadius: s * 0.1, transform: [{ rotate: '45deg' }] }} />
-          <View style={{ position: 'absolute', width: s * 0.2, height: s * 0.2, backgroundColor: t.color.panel, borderRadius: s * 0.1 }} />
-        </View>
-      );
-    case 'search':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.58, height: s * 0.58, borderWidth: sw, borderColor: color, borderRadius: s * 0.29, marginLeft: -s * 0.08, marginTop: -s * 0.08 }} />
-          <View style={[bar(s * 0.34), { transform: [{ rotate: '45deg' }], marginLeft: s * 0.4, marginTop: -s * 0.02 }]} />
-        </View>
-      );
-    case 'pen':
-      return (
-        <View style={box}>
-          <View style={[bar(s * 0.72), { transform: [{ rotate: '-45deg' }] }]} />
-          <View style={{ position: 'absolute', right: s * 0.08, bottom: s * 0.1, width: s * 0.22, height: s * 0.22, borderWidth: sw, borderColor: color, borderRadius: 1, transform: [{ rotate: '45deg' }] }} />
-        </View>
-      );
-    case 'image':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.84, height: s * 0.64, borderWidth: sw, borderColor: color, borderRadius: 2, alignItems: 'flex-start', justifyContent: 'flex-end', padding: 1.5 }}>
-            <View style={{ width: s * 0.3, height: s * 0.2, backgroundColor: color, borderRadius: 1, opacity: 0.55 }} />
-          </View>
-          <View style={{ position: 'absolute', top: s * 0.22, left: s * 0.24, width: s * 0.16, height: s * 0.16, backgroundColor: color, borderRadius: s * 0.08 }} />
-        </View>
-      );
-    case 'hand':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.62, height: s * 0.5, borderWidth: sw, borderColor: color, borderRadius: s * 0.16, marginTop: s * 0.16 }} />
-          {[0, 1, 2].map((i) => (
-            <View key={i} style={{ position: 'absolute', top: s * 0.06, left: s * (0.2 + i * 0.2), width: sw, height: s * 0.4, backgroundColor: color, borderRadius: sw / 2 }} />
-          ))}
-        </View>
-      );
-    case 'comment':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.8, height: s * 0.6, borderWidth: sw, borderColor: color, borderRadius: 2.5 }} />
-          <View style={{ position: 'absolute', bottom: s * 0.08, left: s * 0.24, width: 0, height: 0, borderTopWidth: s * 0.18, borderTopColor: color, borderLeftWidth: s * 0.12, borderLeftColor: 'transparent', borderRightWidth: s * 0.12, borderRightColor: 'transparent' }} />
-        </View>
-      );
-    case 'move':
-      return (
-        <View style={box}>
-          <View style={[bar(s * 0.8), { position: 'absolute' }]} />
-          <View style={[bar(s * 0.8), { position: 'absolute', transform: [{ rotate: '90deg' }] }]} />
-          <View style={{ position: 'absolute', left: s * 0.02, width: 0, height: 0, borderTopWidth: s * 0.16, borderTopColor: 'transparent', borderBottomWidth: s * 0.16, borderBottomColor: 'transparent', borderRightWidth: s * 0.24, borderRightColor: color }} />
-          <View style={{ position: 'absolute', right: s * 0.02, width: 0, height: 0, borderTopWidth: s * 0.16, borderTopColor: 'transparent', borderBottomWidth: s * 0.16, borderBottomColor: 'transparent', borderLeftWidth: s * 0.24, borderLeftColor: color }} />
-        </View>
-      );
-    case 'help':
-      return (
-        <View style={box}>
-          <Text style={{ fontSize: s * 0.9, fontWeight: '700', color, lineHeight: s }}>?</Text>
-        </View>
-      );
-    case 'external':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.66, height: s * 0.66, borderWidth: sw, borderColor: color, borderRadius: 2 }} />
-          <View style={[bar(s * 0.4), { position: 'absolute', top: s * 0.1, right: s * 0.06, transform: [{ rotate: '-45deg' }] }]} />
-        </View>
-      );
-    case 'draft':
-      return (
-        <View style={box}>
-          <View style={{ width: s * 0.7, height: s * 0.82, borderWidth: sw, borderColor: color, borderRadius: 1.5 }}>
-            {[0.5, 0.5, 0.36].map((w, i) => (
-              <View key={i} style={{ width: s * w, height: Math.max(1, sw * 0.8), backgroundColor: color, borderRadius: 1, marginLeft: s * 0.08, marginTop: s * 0.1 }} />
-            ))}
-          </View>
-        </View>
-      );
-    case 'community':
-      return (
-        <View style={[box, { flexDirection: 'row', gap: 1 }]}>
-          {[0, 1].map((i) => (
-            <View key={i} style={{ alignItems: 'center' }}>
-              <View style={{ width: s * 0.26, height: s * 0.26, backgroundColor: color, borderRadius: s * 0.13 }} />
-              <View style={{ width: s * 0.36, height: s * 0.24, borderWidth: sw, borderColor: color, borderRadius: s * 0.12, marginTop: 1 }} />
-            </View>
-          ))}
-        </View>
-      );
-  }
+export type IconName = keyof typeof paths;
+export type IconProps = { name: IconName; size?: number; color?: string };
+export function Icon({ name, size = 16, color = t.color.textSecondary }: IconProps) {
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden={true}>
+    <Path d={paths[name]} stroke={color} strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>;
 }

@@ -3,7 +3,7 @@
     "name": "Unwritten Studio",
     "slug": "unwritten-studio",
     "version": "1.0.0",
-    "orientation": "landscape",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
@@ -23,7 +23,11 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-font"
-    ]
+      "expo-font",
+      "expo-router",
+      "expo-sqlite",
+      "expo-sharing"
+    ],
+    "scheme": "unwrittenstudio"
   }
 }

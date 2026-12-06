@@ -1,29 +1,27 @@
 # Unwritten Studio
 
-A landscape-first creative workspace for Design, Motion Graphics, and Video Editing.
+Unwritten Studio is a local-first design and motion editor focused on desktop web browsers. A project contains design frames. Each frame can open as a composition in Motion.
 
-## Workspaces
-- **Design** — Figma-inspired canvas, frames, vectors, typography, components, and prototyping foundations.
-- **Motion** — keyframes, graph editor, compositing, effects, and After Effects-inspired Classic 3D layers, cameras, and lights.
-- **Video** — multi-track video/audio editing, titles, transitions, color, and export.
+## Make your first animation
 
-All workspaces are designed to share projects and assets while keeping focused editing tools.
+1. Choose **New project**. The first frame is empty. The example project on the home screen is available to explore.
+2. In **Design**, open **Shape tools** and choose Rectangle, Ellipse or Line, or choose **Add Text**, then drag on the canvas to draw it. Select the layer and use the inspector to set its size and position. On a phone, the layer and inspector buttons are in the top toolbar.
+3. Choose **Motion**. In the inspector, edit the selected layer’s **Position X** value at the playhead. Move forward in the timeline and enter a different value. Press **Play** to see the movement.
+4. Use **Export** for the current frame. Web supports SVG, PNG, JPEG and animated GIF. The projects screen can export a JSON backup that can be imported later.
 
-## Product and engineering direction
-- [Product scope](./docs/PRODUCT_SCOPE.md)
-- [Technical architecture](./docs/TECHNICAL_ARCHITECTURE.md)
+To make a tap-through prototype, add a second frame in Design. Select a layer on the first frame, open **Prototype**, choose a destination, then select **Preview prototype**.
+
+The bottom toolbar groups Select/Pan and the shape tools. Its zoom dropdown provides Fit frame and Fit selection. The top menus expose File, Edit, View and Arrange operations.
+
+Hold **Space** to pan. Use **Ctrl/Cmd + wheel** to zoom around the pointer, **Shift-click** to extend selection, and **Shift+1 / Shift+2** to fit the frame or selection. Double-click text to edit it on the canvas.
 
 ## Development
-This project uses Expo, React Native, and TypeScript. It is currently a foundation prototype; editing, persistence, rendering, and export capabilities will be implemented incrementally.
+
+The project uses Expo SDK 58, Expo Router, React Native and TypeScript.
 
 ```bash
-npm install
-npx expo start
-
-# Browser preview (Codespaces forwards port 8081)
+npm ci
 npx expo start --web --host lan --port 8081
 ```
 
-The app is configured landscape-first. Native modules will be validated in Expo development builds rather than assuming Expo Go support.
-
-The current Design canvas prototype can be previewed in a browser on forwarded port 8081. The Expo development server should remain running while previewing.
+The native app uses SQLite for project storage and the system file picker and share sheet for project transfer. Native runtime verification requires a development build. For current coverage and upcoming work, see the [QA report](./docs/QA_REPORT.md) and [roadmap](./docs/ROADMAP.md).

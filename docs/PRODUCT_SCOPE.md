@@ -1,3 +1,7 @@
+# Current delivery target
+
+The latest user direction is web first. Current work focuses on desktop browser editing, canvas reliability and familiar Figma-style controls. Earlier mobile and desktop packaging proposals are historical context.
+
 # Unwritten Studio — Product Scope
 
 > Product vision: professional motion-graphics capabilities with a modern, approachable, touch-first interface.

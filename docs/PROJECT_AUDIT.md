@@ -1,5 +1,15 @@
 # Project Audit (Phase 0)
 
+## Current web audit — Pages and frame semantics, December 6
+
+The original inventory below is historical. The app now enters through Expo Router. This milestone inspected DesignWorkspace, the DOM canvas/sidebar, frame-local exports, project synchronization and saved v2 documents.
+
+The principal mismatch was structural: choosing a frame replaced the visible canvas, and frames occupied the Pages position in the sidebar. Design now has persistent Pages, root frame/object membership, a shared world viewport per page and a Layers tree. Selecting a frame keeps other frames visible. The inspector edits child coordinates relative to their parent.
+
+Two regressions found during actual testing were corrected: deferred history updates captured the new document instead of its predecessor, and a returning Motion frame could take precedence over the selected page on reload. Legacy saves are backed up before adding page membership and separating overlapping root frames.
+
+Current scope remains web. Snapping/guides, drag reparenting, Auto Layout, component instances, complete group/media workflows and advanced Motion remain incomplete. Detailed evidence and limits are in QA_REPORT.md. Next task is smart alignment guides and snapping in the shared canvas.
+
 Date: 2026-12-04 · Repo `/workspaces/unwrittenstudio` · Git: single commit
 `9dc7c10 Initial commit`; working tree uncommitted (all app files untracked,
 `README.md` modified pre-existing). Backup:

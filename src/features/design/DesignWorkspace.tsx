@@ -1,19 +1,29 @@
+import { ExportDialog } from '../export/ExportDialog';
+import { EditorHeader } from '../editor/EditorHeader';
+import { CanvasGrid } from '../editor/CanvasGrid';
+import { DesignCanvas } from './DesignCanvas';
+import { EditorButton, SegmentedControl, PropertyField, InspectorSection, editorStyles as ui } from '../editor/EditorControls';
+import { ColorSwatch } from '../editor/ColorSwatch';
+import { DesignSidebar } from './DesignSidebar';
+import { DesignToolbar } from './DesignToolbar';
+import type { MenuItem } from '../editor/Menu.types';
+import { DesignInspector, alignmentOptions } from './DesignInspector';
 import { useEffect, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../../theme/typography';
-import { createId, createLayer, FRAME_PRESETS, framesOf, type DesignDocument, type DesignLayer, type LayerKind } from '../../domain/design/document';
+import { cloneLayers, selectedTree, createLayer, FRAME_PRESETS, framesOf, type DesignDocument, type DesignLayer, type LayerKind } from '../../domain/design/document';
 import { tokens as t } from '../../theme/tokens';
 import { DesignIcon as Icon } from '../../theme/figmaAssets';
 import type { IconName } from '../../theme/icons';
-import { designFrameToSvg, EXPORT_SUPPORT } from '../../domain/export/svg';
-import { downloadTextFile, safeFilename } from '../export/download';
+import { createPage, pageLayers, sourceFrame } from '../../domain/design/pages';
+import { layerState, parentDelta, selectionRoots, worldBounds } from '../../domain/design/geometry';
+import { designFrameToSvg } from '../../domain/export/svg';
 
-type Props = { doc: DesignDocument; projectName: string; onChange: (d: DesignDocument) => void; onBack: () => void; onMotion: () => void };
-type InspectorTab = 'design' | 'prototype' | 'inspect';
-const PALETTE = ['#171717', '#262626', '#525252', '#A3A3A3', '#E5E5E5', '#FFFFFF'];
+type Props = { doc: DesignDocument; projectName: string; onChange: (d: DesignDocument) => void; onBack: () => void; initialFrame?: string; initialPage?: string; onPageChange?: (id: string) => void; durable: boolean; onMotion: (id: string) => void };
+type InspectorTab = 'design' | 'prototype';
 const iconFor = (type: LayerKind): IconName => (type === 'frame' ? 'frame' : type === 'text' ? 'text' : type === 'ellipse' ? 'ellipse' : type === 'line' ? 'line' : type === 'image' ? 'image' : 'rect');
 
-function Draggable({ layer, scale, fitScale, selected, onSelect, onMove, onDragStart, onDragEnd, onResize }: { layer: DesignLayer; scale: number; fitScale: number; selected: boolean; onSelect: () => void; onMove: (x: number, y: number) => void; onDragStart?: () => void; onDragEnd?: () => void; onResize?: (w: number, h: number) => void }) {
+function Draggable({ layer, scale, fitScale, selected, onSelect, onMove, onDragStart, onDragEnd, onResize, preview, onActivate }: { layer: DesignLayer; scale: number; fitScale: number; preview?: boolean; onActivate?: () => void; selected: boolean; onSelect: () => void; onMove: (x: number, y: number) => void; onDragStart?: () => void; onDragEnd?: () => void; onResize?: (w: number, h: number) => void }) {
   const latest = useRef({ layer, scale, onSelect, onMove, onDragStart, onDragEnd, onResize });
   useEffect(() => { latest.current = { layer, scale, onSelect, onMove, onDragStart, onDragEnd, onResize }; });
   const grant = useRef({ x: 0, y: 0, pageX: 0, pageY: 0 });
@@ -40,10 +50,12 @@ function Draggable({ layer, scale, fitScale, selected, onSelect, onMove, onDragS
     });
     setSizePan(sizer);
   }, []);
+  const Container = preview ? Pressable : View;
   const isText = layer.type === 'text';
   const textScale = layer.renderAtFitScale ? scale / Math.max(0.001, fitScale) : scale;
   return (
-    <View {...(pan?.panHandlers ?? {})} style={{ position: 'absolute', left: layer.x * scale, top: layer.y * scale, width: Math.max(8, layer.width * scale), height: Math.max(4, layer.height * scale), backgroundColor: isText ? 'transparent' : layer.fill, opacity: layer.opacity, borderRadius: layer.type === 'ellipse' ? 999 : layer.cornerRadius * scale, borderWidth: selected ? 2 : layer.strokeWidth ? 1 : 0, borderColor: selected ? t.color.accent : layer.stroke, transform: [{ rotate: `${layer.rotation}deg` }, { scaleX: layer.scaleX }, { scaleY: layer.scaleY }], justifyContent: 'center', alignItems: isText || layer.label ? 'center' : 'stretch', zIndex: selected ? 5 : 1 }}>
+    <Container {...(preview ? {} : pan?.panHandlers ?? {})} onPress={onActivate}
+      pointerEvents={preview && !onActivate ? 'none' : 'auto'} accessibilityLabel={preview && onActivate ? `Activate ${layer.name}` : undefined} style={{ position: 'absolute', left: layer.x * scale, top: layer.y * scale, width: Math.max(8, layer.width * scale), height: Math.max(4, layer.height * scale), backgroundColor: isText ? 'transparent' : layer.fill, opacity: layer.opacity, borderRadius: layer.type === 'ellipse' ? 999 : layer.cornerRadius * scale, borderWidth: selected ? 2 : layer.strokeWidth ? 1 : 0, borderColor: selected ? t.color.accent : layer.stroke, transform: [{ rotate: `${layer.rotation}deg` }, { scaleX: layer.scaleX }, { scaleY: layer.scaleY }], justifyContent: 'center', alignItems: isText || layer.label ? 'center' : 'stretch', zIndex: 1 }}>
       {isText && layer.textRuns?.length ? (
         <View style={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', gap: 16 * textScale }}>
           {layer.textRuns.map((run, i) => <Text key={i} style={{ width: '100%', fontSize: Math.max(8, run.fontSize * textScale), fontWeight: (run.fontWeight as '400' | '500' | '600' | '700' | '800') ?? '400', color: run.fill, lineHeight: Math.max(10, run.fontSize * textScale * 1.15), textAlign: layer.textAlign ?? 'left' }}>{run.text}</Text>)}
@@ -54,7 +66,7 @@ function Draggable({ layer, scale, fitScale, selected, onSelect, onMove, onDragS
         <Text style={{ width: '100%', fontSize: Math.max(8, (layer.labelFontSize ?? 16) * textScale), fontWeight: (layer.labelFontWeight as '400' | '500' | '600' | '700' | '800') ?? '600', color: layer.labelFill ?? '#FFFFFF', lineHeight: Math.max(10, (layer.labelFontSize ?? 16) * textScale * 1.15), textAlign: 'center' }}>{layer.label}</Text>
       ) : null}
       {selected && <><View style={h.stem} /><View style={h.rot} /><View style={h.tl} /><View style={h.tr} /><View style={h.bl} /><View {...(sizePan?.panHandlers ?? {})} style={h.br} accessibilityLabel="Resize layer" /></>}
-    </View>
+    </Container>
   );
 }
 const h = StyleSheet.create({
@@ -66,35 +78,68 @@ const h = StyleSheet.create({
   br: { position: 'absolute', right: -5, bottom: -5, width: 9, height: 9, backgroundColor: '#FFF', borderWidth: 2, borderColor: t.color.accent, borderRadius: 2 },
 });
 
-export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }: Props) {
-  const { width: winW } = useWindowDimensions();
-  const compact = winW < 1100;
-  const narrow = winW < 760;
-  const [selectedId, setSelectedId] = useState<string | null>('layer-headline');
-  const [selectedIds, setSelectedIds] = useState<string[]>(['layer-headline']);
-  const [activeFrameId, setActiveFrameId] = useState<string>('frame-main');
-  const [zoom, setZoom] = useState(0.42);
+export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, initialFrame, initialPage, onPageChange, durable }: Props) {
+  const { width: winW, height: winH } = useWindowDimensions();
+  const narrow = winW < 900;
+  const initialRoot = doc.layers.find(l => l.id === initialFrame);
+  const firstPage = doc.pages.find(p => p.id === initialPage) ?? doc.pages.find(p => p.id === initialRoot?.pageId) ?? doc.pages[0];
+  const [activePageId, setActivePageId] = useState(firstPage.id);
+  const page = doc.pages.find(p => p.id === activePageId) ?? doc.pages[0];
+  const visibleLayers = pageLayers(doc, page.id);
+  const firstFrame = visibleLayers.find(f => f.id === initialFrame && f.type === 'frame') ?? visibleLayers.find(f => f.type === 'frame');
+  const initialSelection = visibleLayers.find(l => l.id === initialFrame)?.id;
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelection ?? null);
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialSelection ? [initialSelection] : []);
+  const [activeFrameId, setActiveFrameId] = useState<string>(firstFrame?.id ?? '');
+  const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [tab, setTab] = useState<InspectorTab>('design');
   const [tool, setTool] = useState<'move' | LayerKind | 'hand'>('move');
-  const [exportNote, setExportNote] = useState<string | null>(null);
+  const [rememberedShape, setRememberedShape] = useState<'rectangle' | 'ellipse' | 'line'>('rectangle');
+  const [rememberedMove, setRememberedMove] = useState<'move' | 'hand'>('move');
+  const [presenting, setPresenting] = useState<string | null>(null);
+  const previewFrame = doc.layers.find(l => l.id === presenting && l.type === 'frame');
+  const previewScale = previewFrame ? Math.min((winW - 24) / previewFrame.width, Math.max(80, winH - 120) / previewFrame.height, 1) : 1;
+  const [fitPageRequest, setFitPageRequest] = useState(0);
+  const views = useRef(new Map<string, { zoom: number; pan: { x: number; y: number } }>());
+  const [fitSelectionRequest, setFitSelectionRequest] = useState(0);
+  const [hasClipboard, setHasClipboard] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [layerQuery, setLayerQuery] = useState('');
+  const [sidebarWidth, setSidebarWidth] = useState(240);
   const [showLayers, setShowLayers] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
   const [past, setPast] = useState<DesignDocument[]>([]);
   const [future, setFuture] = useState<DesignDocument[]>([]);
   const frames = framesOf(doc);
-  const frame = frames.find((f) => f.id === activeFrameId) ?? frames[0];
+  const pageFrames = visibleLayers.filter(l => l.type === 'frame');
+  const frame = pageFrames.find(f => f.id === activeFrameId) ?? pageFrames[0];
   const children = frame ? doc.layers.filter((l) => l.parentId === frame.id) : [];
   const shownChildren = layerQuery.trim() ? children.filter((l) => l.name.toLowerCase().includes(layerQuery.trim().toLowerCase())) : children;
-  const selected = doc.layers.find((l) => l.id === selectedId) ?? null;
+  const selected = visibleLayers.find((l) => l.id === selectedId) ?? null;
   const docRef = useRef(doc);
   useEffect(() => { docRef.current = doc; });
-  const commit = (next: DesignDocument) => { setPast((p) => [...p.slice(-40), docRef.current]); setFuture([]); onChange(next); };
+  const applyDocument = (next: DesignDocument) => {
+    if (!next.pages.some(p => p.id === activePageId)) { setActivePageId(next.pages[0].id); setSelectedIds([]); setSelectedId(null); setFitPageRequest(n => n + 1); onPageChange?.(next.pages[0].id); }
+    docRef.current = next; onChange(next);
+  };
+  const commit = (next: DesignDocument) => { const previous = docRef.current; setPast((p) => [...p.slice(-40), previous]); setFuture([]); applyDocument(next); };
   const update = (id: string, patch: Partial<DesignLayer>, record = true) => {
     const cur = docRef.current;
     const next = { ...cur, layers: cur.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) };
-    if (record) commit(next); else onChange(next);
+    if (record) commit(next); else applyDocument(next);
+  };
+  const updateSelection = (patch: Partial<DesignLayer>, record = true) => {
+    if (!selected) return;
+    const primaryOnly = ['name', 'text', 'textRuns', 'fontSize', 'fontWeight'].some(key => key in patch);
+    const ids = primaryOnly ? [selected.id] : selectedIds;
+    const next = { ...docRef.current, layers: docRef.current.layers.map(layer => {
+      if (!ids.includes(layer.id) || (layerState(docRef.current, layer).locked && patch.locked !== false)) return layer;
+      return { ...layer, ...patch,
+        ...(patch.x === undefined ? {} : { x: layer.x + patch.x - selected.x }),
+        ...(patch.y === undefined ? {} : { y: layer.y + patch.y - selected.y }) };
+    }) };
+    if (record) commit(next); else applyDocument(next);
   };
   // Transient edits (drag, resize, typing) mutate without history on every
   // keystroke/pixel; the snapshot taken at gesture start becomes one undo step.
@@ -105,89 +150,135 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
     transientRef.current = null;
     if (snap && snap !== docRef.current) { setPast((p) => [...p.slice(-40), snap]); setFuture([]); }
   };
+  const selectIds = (ids: string[]) => {
+    setSelectedIds(ids); setSelectedId(ids.at(-1) ?? null);
+    const owner = ids.length ? sourceFrame(docRef.current, ids.at(-1)!) : undefined;
+    if (owner) setActiveFrameId(owner.id);
+  };
   const selectLayer = (id: string | null, additive = false) => {
-    if (!id) { setSelectedId(null); setSelectedIds([]); return; }
-    setSelectedId(id);
-    setSelectedIds((prev) => (additive ? (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]) : [id]));
+    selectIds(!id ? [] : additive ? selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id] : [id]);
   };
-  const undo = () => { const prev = past[past.length - 1]; if (!prev) return; setPast(past.slice(0, -1)); setFuture((f) => [doc, ...f]); onChange(prev); };
-  const redo = () => { const nxt = future[0]; if (!nxt) return; setFuture(future.slice(1)); setPast((p) => [...p, doc]); onChange(nxt); };
+  const openPage = (id: string) => {
+    if (id === page.id) return;
+    views.current.set(page.id, { zoom, pan });
+    setActivePageId(id); selectIds([]); setActiveFrameId(''); onPageChange?.(id);
+    const view = views.current.get(id);
+    if (view) { setZoom(view.zoom); setPan(view.pan); }
+    else setFitPageRequest(n => n + 1);
+  };
+  const addPage = () => {
+    const next = createPage(`Page ${doc.pages.length + 1}`);
+    commit({ ...doc, pages: [...doc.pages, next] }); openPage(next.id);
+  };
+  const renamePage = (id: string, name: string) => commit({ ...docRef.current, pages: docRef.current.pages.map(p => p.id === id ? { ...p, name } : p) });
+  const updateBackground = (background: string) => applyDocument({ ...docRef.current, pages: docRef.current.pages.map(p => p.id === page.id ? { ...p, background } : p) });
+  const undo = () => { const prev = past[past.length - 1]; if (!prev) return; setPast(past.slice(0, -1)); setFuture((f) => [doc, ...f]); applyDocument(prev); };
+  const redo = () => { const nxt = future[0]; if (!nxt) return; setFuture(future.slice(1)); setPast((p) => [...p, doc]); applyDocument(nxt); };
+  const addFramePreset = (w: number, ht: number) => {
+    const roots = visibleLayers.filter(l => !l.parentId);
+    const x = roots.length ? Math.max(...roots.map(l => worldBounds(doc, l)).map(b => b.x + b.width)) + 120 : 0;
+    const l = { ...createLayer('frame', pageFrames.length + 1, null), pageId: page.id, x, y: 0, width: w, height: ht, fill: '#FFFFFF' };
+    commit({ ...doc, layers: [...doc.layers, l] }); setActiveFrameId(l.id); selectIds([l.id]); setFitPageRequest(n => n + 1);
+  };
   const add = (kind: LayerKind) => {
-    if (kind === 'frame') { const n = frames.length + 1; const l = { ...createLayer('frame', n, null), width: 1920, height: 1080 }; commit({ ...doc, layers: [...doc.layers, l] }); setActiveFrameId(l.id); selectLayer(l.id); return; }
-    if (!frame) return;
-    const l = createLayer(kind, children.length + 1, frame.id);
-    commit({ ...doc, layers: [...doc.layers, l] });
-    selectLayer(l.id);
+    if (kind === 'frame') { addFramePreset(1920, 1080); return; }
+    const l = { ...createLayer(kind, children.length + 1, frame?.id ?? null), pageId: page.id };
+    commit({ ...doc, layers: [...doc.layers, l] }); selectIds([l.id]);
   };
-  const addFramePreset = (w: number, ht: number) => { const n = frames.length + 1; const l = { ...createLayer('frame', n, null), name: `Frame ${n} · ${w}×${ht}`, width: w, height: ht }; commit({ ...doc, layers: [...doc.layers, l] }); setActiveFrameId(l.id); };
-  const duplicate = () => {
-    const targets = doc.layers.filter((l) => selectedIds.includes(l.id));
-    if (!targets.length) return;
-    const copies = targets.map((src) => ({ ...src, id: createId('layer'), name: src.name + ' copy', x: src.x + 28, y: src.y + 28 }));
+  const insertCopies = (items: DesignLayer[], destination?: string) => {
+    if (!items.length) return;
+    const copies = cloneLayers(items, destination).map(l => ({ ...l, pageId: page.id }));
+    const copyIds = new Set(copies.map(l => l.id));
+    for (const copy of copies) {
+      if (copy.parentId && !copyIds.has(copy.parentId) && !visibleLayers.some(l => l.id === copy.parentId)) copy.parentId = null;
+    }
     commit({ ...doc, layers: [...doc.layers, ...copies] });
-    setSelectedIds(copies.map((c) => c.id));
-    setSelectedId(copies[copies.length - 1].id);
+    const ids = new Set(copies.map(l => l.id));
+    const roots = copies.filter(l => !l.parentId || !ids.has(l.parentId));
+    const first = roots[0];
+    if (first?.type === 'frame') setActiveFrameId(first.id);
+    setSelectedIds(roots.map(l => l.id));
+    setSelectedId(first?.id ?? null);
   };
+  const duplicate = () => insertCopies(selectedTree(doc, selectedIds));
   const remove = () => {
     if (!selectedIds.length) return;
-    const dropping = new Set(selectedIds);
-    commit({ ...doc, layers: doc.layers.filter((l) => !dropping.has(l.id) && !(l.parentId && dropping.has(l.parentId))) });
+    const dropping = new Set(selectedTree(doc, selectedIds.filter(id => !doc.layers.find(l => l.id === id)?.locked)).map(l => l.id));
+    commit({ ...doc, layers: doc.layers.filter(l => !dropping.has(l.id)).map(l => dropping.has(l.prototypeTargetId ?? '') ? { ...l, prototypeTargetId: undefined } : l) });
     selectLayer(null);
   };
-  const reorder = (dir: 1 | -1) => { if (!selected) return; const idx = doc.layers.findIndex((l) => l.id === selected.id); const j = idx + dir; if (j < 0 || j >= doc.layers.length) return; const layers = [...doc.layers]; const tmp = layers[idx]; layers[idx] = layers[j]; layers[j] = tmp; commit({ ...doc, layers }); };
+  const siblings = visibleLayers.filter(layer => layer.parentId === selected?.parentId);
+  const orderIndex = siblings.findIndex(layer => layer.id === selectedId);
+  const reorder = (dir: 1 | -1) => {
+    if (!selected || selected.locked) return;
+    const neighbor = siblings[orderIndex + dir];
+    if (!neighbor) return;
+    const layers = [...docRef.current.layers];
+    const from = layers.findIndex(layer => layer.id === selected.id);
+    const to = layers.findIndex(layer => layer.id === neighbor.id);
+    [layers[from], layers[to]] = [layers[to], layers[from]];
+    commit({ ...docRef.current, layers });
+  };
   const clipboardRef = useRef<DesignLayer[] | null>(null);
   const copySelection = () => {
-    const picked = doc.layers.filter((l) => selectedIds.includes(l.id));
-    if (picked.length) clipboardRef.current = JSON.parse(JSON.stringify(picked)) as DesignLayer[];
+    const picked = selectedTree(doc, selectedIds);
+    if (picked.length) { clipboardRef.current = JSON.parse(JSON.stringify(picked)) as DesignLayer[]; setHasClipboard(true); }
   };
   const pasteSelection = () => {
     const clip = clipboardRef.current;
-    if (!clip?.length || !frame) return;
-    const copies = clip.map((src) => ({ ...src, id: createId('layer'), parentId: src.type === 'frame' ? null : frame.id, x: src.x + 28, y: src.y + 28 }));
-    commit({ ...docRef.current, layers: [...docRef.current.layers, ...copies] });
-    setSelectedIds(copies.map((c) => c.id));
-    setSelectedId(copies[copies.length - 1].id);
+    if (clip?.length) insertCopies(clip, frame?.id);
   };
   const nudge = (dx: number, dy: number) => {
     if (!selectedIds.length) return;
     const cur = docRef.current;
-    commit({ ...cur, layers: cur.layers.map((l) => (selectedIds.includes(l.id) && !l.locked ? { ...l, x: l.x + dx, y: l.y + dy } : l)) });
+    const moving = selectionRoots(cur, selectedIds).filter(l => !layerState(cur, l).locked);
+    commit({ ...cur, layers: cur.layers.map(l => { if (!moving.some(m => m.id === l.id)) return l; const d = parentDelta(cur, l, { x: dx, y: dy }); return { ...l, x: l.x + d.x, y: l.y + d.y }; }) });
   };
   const distributeSelected = (axis: 'x' | 'y') => {
-    const targets = doc.layers.filter((l) => selectedIds.includes(l.id) && !l.locked && l.type !== 'frame');
+    const targets = selectionRoots(doc, selectedIds).filter(l => !layerState(doc, l).locked).map(layer => ({ layer, bounds: worldBounds(doc, layer) }));
     if (targets.length < 3) return;
-    const sorted = [...targets].sort((a, b) => (axis === 'x' ? a.x - b.x : a.y - b.y));
-    const first = axis === 'x' ? sorted[0].x : sorted[0].y;
-    const last = axis === 'x' ? sorted[sorted.length - 1].x : sorted[sorted.length - 1].y;
-    const step = (last - first) / (sorted.length - 1);
-    const positions = new Map(sorted.map((l, i) => [l.id, Math.round(first + step * i)]));
-    const cur = docRef.current;
-    commit({ ...cur, layers: cur.layers.map((l) => (positions.has(l.id) ? { ...l, [axis]: positions.get(l.id) } : l)) });
+    targets.sort((a, b) => a.bounds[axis] - b.bounds[axis]);
+    const dimension = axis === 'x' ? 'width' : 'height';
+    const first = targets[0].bounds[axis], last = targets.at(-1)!;
+    const gap = (last.bounds[axis] + last.bounds[dimension] - first - targets.reduce((sum, t) => sum + t.bounds[dimension], 0)) / (targets.length - 1);
+    let position = first;
+    const patches = new Map(targets.map(({ layer, bounds }) => {
+      const delta = position - bounds[axis]; position += bounds[dimension] + gap;
+      const d = parentDelta(doc, layer, { x: axis === 'x' ? delta : 0, y: axis === 'y' ? delta : 0 });
+      return [layer.id, { x: layer.x + d.x, y: layer.y + d.y }];
+    }));
+    commit({ ...doc, layers: doc.layers.map(l => patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l) });
   };
   const alignSelected = (mode: 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom') => {
-    if (!selected || !frame || selected.type === 'frame') return;
-    const patch: Partial<DesignLayer> =
-      mode === 'left' ? { x: 0 } : mode === 'centerX' ? { x: Math.round((frame.width - selected.width) / 2) }
-        : mode === 'right' ? { x: frame.width - selected.width } : mode === 'top' ? { y: 0 }
-          : mode === 'centerY' ? { y: Math.round((frame.height - selected.height) / 2) } : { y: frame.height - selected.height };
-    update(selected.id, patch);
+    const targets = selectionRoots(doc, selectedIds).filter(l => !layerState(doc, l).locked);
+    if (!targets.length) return;
+    const bounds = targets.map(l => worldBounds(doc, l));
+    const parent = targets.length === 1 ? doc.layers.find(l => l.id === targets[0].parentId) : undefined;
+    if (targets.length === 1 && !parent) return;
+    const area = parent ? [worldBounds(doc, parent)] : bounds;
+    const left = Math.min(...area.map(b => b.x)), top = Math.min(...area.map(b => b.y));
+    const right = Math.max(...area.map(b => b.x + b.width)), bottom = Math.max(...area.map(b => b.y + b.height));
+    const patches = new Map(targets.map((l, i) => {
+      const b = bounds[i];
+      const delta = mode === 'left' ? { x: left - b.x, y: 0 } : mode === 'centerX' ? { x: (left + right - b.width) / 2 - b.x, y: 0 } : mode === 'right' ? { x: right - b.width - b.x, y: 0 } : mode === 'top' ? { x: 0, y: top - b.y } : mode === 'centerY' ? { x: 0, y: (top + bottom - b.height) / 2 - b.y } : { x: 0, y: bottom - b.height - b.y };
+      const d = parentDelta(doc, l, delta); return [l.id, { x: l.x + d.x, y: l.y + d.y }];
+    }));
+    commit({ ...doc, layers: doc.layers.map(l => patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l) });
   };
-  const fitToScreen = () => { setZoom(frame ? 672 / frame.width : 0.35); setPan({ x: 0, y: 0 }); };
-  const exportSvg = () => {
-    if (!frame) return;
-    const svg = designFrameToSvg(docRef.current, frame.id);
-    if (!svg) { setExportNote('Nothing to export yet. Add a frame first.'); return; }
-    const result = downloadTextFile(`${safeFilename(frame.name)}.svg`, svg);
-    setExportNote(result === 'downloaded' ? `Exported “${frame.name}” as SVG (${svg.length} bytes). ${EXPORT_SUPPORT.svg.note}` : `SVG generated (${svg.length} bytes) but file download is not available on this platform yet. PNG/JPEG: ${EXPORT_SUPPORT.png.note}`);
-  };
+  const fitToScreen = () => { if (Platform.OS === 'web') setFitPageRequest(n => n + 1); else { setZoom(1); setPan({ x: 0, y: 0 }); } };
+
   const fitScale = frame ? 672 / frame.width : 0.35;
-  const cw = frame ? Math.min(672, frame.width * zoom) : 600;
+  const fitWidth = Math.min(760, Math.max(100, winW - (narrow ? 32 : sidebarWidth + 436)), frame ? Math.max(100, winH - 240) * frame.width / frame.height : 672);
+  const cw = fitWidth * zoom;
   const ch = frame ? cw / (frame.width / frame.height) : 400;
-  const renderScale = frame ? cw / frame.width : zoom;
+  const renderScale = Platform.OS === 'web' ? zoom : frame ? cw / frame.width : zoom;
   const pct = Math.round(renderScale * 100);
-  const setZoomClamped = (z: number) => setZoom(Math.max(0.12, Math.min(1.2, z)));
+  const setZoomClamped = (z: number) => setZoom(Math.max(0.02, Math.min(8, z)));
   const pick = (t2: 'move' | LayerKind | 'hand') => {
     setTool(t2);
+    if (t2 === 'rectangle' || t2 === 'ellipse' || t2 === 'line') setRememberedShape(t2);
+    if (t2 === 'move' || t2 === 'hand') setRememberedMove(t2);
+    if (Platform.OS === 'web') return;
     if (t2 === 'frame' || t2 === 'rectangle' || t2 === 'ellipse' || t2 === 'line' || t2 === 'text' || t2 === 'image') add(t2);
   };
   // Hand-tool pan: drag the stage to move the artboard; Fit/Reset recenter it.
@@ -200,6 +291,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
   const [stagePan, setStagePan] = useState<ReturnType<typeof PanResponder.create> | null>(null);
   useEffect(() => {
     setStagePan(PanResponder.create({
+      onStartShouldSetPanResponderCapture: () => toolRef.current === 'hand',
       onStartShouldSetPanResponder: () => toolRef.current === 'hand',
       onMoveShouldSetPanResponder: () => toolRef.current === 'hand',
       onPanResponderGrant: (e) => { panGrant.current = { x: panRef.current.x, y: panRef.current.y, pageX: e.nativeEvent.pageX, pageY: e.nativeEvent.pageY }; },
@@ -207,8 +299,8 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
     }));
   }, []);
   // Web keyboard shortcuts. Typing in a field never triggers document commands.
-  const keysRef = useRef({ undo, redo, remove, duplicate, copySelection, pasteSelection, nudge, selectLayer });
-  useEffect(() => { keysRef.current = { undo, redo, remove, duplicate, copySelection, pasteSelection, nudge, selectLayer }; });
+  const keysRef = useRef({ undo, redo, remove, duplicate, copySelection, pasteSelection, nudge, selectLayer, pick });
+  useEffect(() => { keysRef.current = { undo, redo, remove, duplicate, copySelection, pasteSelection, nudge, selectLayer, pick }; });
   useEffect(() => {
     const w = globalThis as any;
     if (!w.addEventListener) return;
@@ -223,8 +315,13 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
       else if (mod && k === 'd') { e.preventDefault(); fn.duplicate(); }
       else if (mod && k === 'c') { fn.copySelection(); }
       else if (mod && k === 'v') { fn.pasteSelection(); }
+      else if (!mod && !e.altKey && ['v','h','r','o','t','f','l'].includes(k)) {
+        const keys = { v: 'move', h: 'hand', r: 'rectangle', o: 'ellipse', t: 'text', f: 'frame', l: 'line' } as const;
+        e.preventDefault();
+        fn.pick(keys[k as keyof typeof keys]);
+      }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); fn.remove(); }
-      else if (e.key === 'Escape') { fn.selectLayer(null); }
+      else if (e.key === 'Escape') { fn.selectLayer(null); fn.pick('move'); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); fn.nudge(e.shiftKey ? -10 : -1, 0); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); fn.nudge(e.shiftKey ? 10 : 1, 0); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); fn.nudge(0, e.shiftKey ? -10 : -1); }
@@ -234,49 +331,91 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
     return () => w.removeEventListener('keydown', onKey);
   }, []);
 
+  const canAlign = selectionRoots(doc, selectedIds).length > 1 || !!selected?.parentId;
+  const menuItems: { label: string; items: MenuItem[] }[] = [
+    { label: 'File', items: [
+      { label: 'Back to projects', icon: 'chevL', action: onBack },
+      { label: 'New page', icon: 'plus', action: addPage, separator: true },
+      { label: 'New frame', icon: 'frame', action: () => add('frame'), separator: true },
+      { label: 'Preview prototype', icon: 'play', action: () => setPresenting(frame?.id ?? null), disabled: !frame },
+      { label: 'Export frame…', icon: 'export', action: () => setExporting(true), disabled: !frame, separator: true },
+    ] },
+    { label: 'Edit', items: [
+      { label: 'Undo', shortcut: 'Ctrl+Z', icon: 'undo', action: undo, disabled: !past.length },
+      { label: 'Redo', shortcut: 'Ctrl+Shift+Z', icon: 'redo', action: redo, disabled: !future.length },
+      { label: 'Copy', shortcut: 'Ctrl+C', action: copySelection, disabled: !selectedIds.length, separator: true },
+      { label: 'Paste', shortcut: 'Ctrl+V', action: pasteSelection, disabled: !hasClipboard },
+      { label: 'Duplicate', shortcut: 'Ctrl+D', icon: 'duplicate', action: duplicate, disabled: !selectedIds.length },
+      { label: 'Delete', shortcut: 'Del', icon: 'trash', action: remove, disabled: !doc.layers.some(layer => selectedIds.includes(layer.id) && !layer.locked) },
+      { label: 'Select all layers', shortcut: 'Ctrl+A', action: () => { selectIds(visibleLayers.filter(l => !l.parentId && l.visible && !l.locked).map(l => l.id)); }, separator: true },
+    ] },
+    { label: 'View', items: [
+      { label: 'Zoom in', action: () => setZoomClamped(zoom * 1.25) },
+      { label: 'Zoom out', action: () => setZoomClamped(zoom / 1.25) },
+      { label: 'Fit page', shortcut: 'Shift+1', action: fitToScreen, separator: true },
+      { label: 'Fit selection', shortcut: 'Shift+2', action: () => setFitSelectionRequest(n => n + 1), disabled: !selectedIds.length },
+    ] },
+    { label: 'Arrange', items: [
+      { label: 'Bring forward', icon: 'layers', action: () => reorder(1), disabled: !selected || selected.locked || orderIndex < 0 || orderIndex === siblings.length - 1 },
+      { label: 'Send backward', icon: 'layers', action: () => reorder(-1), disabled: !selected || selected.locked || orderIndex <= 0 },
+      ...alignmentOptions.map((option, index) => ({ label: option.label, icon: option.icon, action: () => alignSelected(option.value), disabled: !canAlign || !selected || layerState(doc, selected).locked, separator: index === 0 })),
+      { label: 'Distribute horizontally', icon: 'distributeH', action: () => distributeSelected('x'), disabled: selectedIds.length < 3, separator: true },
+      { label: 'Distribute vertically', icon: 'distributeV', action: () => distributeSelected('y'), disabled: selectedIds.length < 3 },
+    ] },
+  ];
   const leftVisible = !narrow || showLayers;
   const rightVisible = !narrow || showInspector;
   return (
     <View style={s.root}>
-      <View style={s.header}>
-        <Pressable onPress={onBack} style={s.backBtn} accessibilityLabel="Back to projects"><Text style={s.backGlyph}>←</Text></Pressable>
-        <Text style={s.headerTitle} numberOfLines={1}>{projectName}</Text>
-        <Text style={s.saved}>Saved on this device · Local draft</Text>
-        <View style={{ flex: 1 }} />
-        {narrow && (<><Pressable onPress={() => setShowLayers((v) => !v)} style={s.headBtn}><Text style={s.headBtnText}>Layers</Text></Pressable><Pressable onPress={() => setShowInspector((v) => !v)} style={s.headBtn}><Text style={s.headBtnText}>Inspector</Text></Pressable></>)}
-        <Pressable onPress={undo} disabled={past.length === 0} style={s.iconBtn} accessibilityLabel="Undo"><Text style={[s.iconGlyph, past.length === 0 && s.dim]}>↩</Text></Pressable>
-        <Pressable onPress={redo} disabled={future.length === 0} style={s.iconBtn} accessibilityLabel="Redo"><Text style={[s.iconGlyph, future.length === 0 && s.dim]}>↪</Text></Pressable>
-        <Pressable onPress={fitToScreen} style={s.headBtn} accessibilityLabel="Fit to screen"><Text style={s.headBtnText}>{pct}%</Text></Pressable>
-        <Pressable onPress={onMotion} style={s.headBtn} accessibilityRole="button" accessibilityLabel="Open in Motion"><Text style={s.headBtnText}>Open in Motion</Text></Pressable>
-        <Pressable onPress={exportSvg} style={s.exportHead} accessibilityRole="button" accessibilityLabel="Export frame as SVG"><Text style={s.exportHeadText}>Export</Text></Pressable>
-      </View>
-      <View style={s.menuRow}>
-        {['File', 'Edit', 'View', 'Object', 'Text', 'Arrange', 'Resources', 'Help'].map((m) => <Text key={m} style={s.menuItem}>{m}</Text>)}
-        <View style={{ flex: 1 }} />
-        <Text style={s.menuRight}>Design workspace</Text>
-      </View>
-      <View style={s.body}>
-      {leftVisible && (
-        <View style={[s.left, narrow && s.overlayLeft]}>
+      <Modal visible={!!previewFrame} onRequestClose={() => setPresenting(null)} animationType="fade">
+        {previewFrame && <View style={{ flex: 1, backgroundColor: '#e9ecf0', padding: 12, justifyContent: 'center', alignItems: 'center', gap: 12 }}>
+          <Text style={s.selName}>{previewFrame.name}</Text>
+          <View style={{ width: previewFrame.width * previewScale, height: previewFrame.height * previewScale, backgroundColor: previewFrame.fill, overflow: 'hidden' }}>
+            {doc.layers.filter(l => l.parentId === previewFrame.id && l.visible).map(l => <Draggable key={l.id} layer={l} scale={previewScale}
+              fitScale={672 / previewFrame.width} selected={false} preview onMove={() => {}} onSelect={() => {}}
+              onActivate={frames.some(f => f.id === l.prototypeTargetId) ? () => setPresenting(l.prototypeTargetId!) : undefined} />)}
+          </View>
+          <Pressable accessibilityRole="button" onPress={() => setPresenting(null)} style={s.headBtn}><Text>Close preview</Text></Pressable>
+        </View>}
+      </Modal>
+      {exporting && frame && <ExportDialog name={frame.name} width={frame.width} height={frame.height} frame={() => designFrameToSvg(doc, frame.id)!} close={() => setExporting(false)} />}
+      <EditorHeader project={projectName} mode="Design" status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+        menus={menuItems} onSwitch={() => frame && onMotion(frame.id)} switchDisabled={!frame} actions={[
+          ...(narrow ? [
+            { icon: 'layers' as const, label: 'Layers', active: showLayers, press: () => { setShowInspector(false); setShowLayers(!showLayers); } },
+            { icon: 'inspector' as const, label: 'Inspector', active: showInspector, press: () => { setShowLayers(false); setShowInspector(!showInspector); } },
+          ] : []),
+          { icon: 'undo', label: 'Undo', press: undo, disabled: !past.length }, { icon: 'redo', label: 'Redo', press: redo, disabled: !future.length },
+          ...(!narrow ? [{ icon: 'play' as const, label: 'Preview prototype', press: () => setPresenting(frame?.id ?? null), disabled: !frame }] : []),
+          { icon: 'export', label: 'Export frame', press: () => setExporting(true), disabled: !frame }
+        ]} />
+      <View style={[s.body, narrow && { padding: 8, gap: 0 }]}>
+
+      {narrow && (showLayers || showInspector) && <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={() => { setShowLayers(false); setShowInspector(false); }} style={s.scrim} />}
+      {leftVisible && <DesignSidebar doc={doc} pageId={page.id} openPage={openPage} addPage={addPage} renamePage={renamePage} frame={frame} selectedIds={selectedIds} narrow={narrow}
+        width={sidebarWidth} resize={setSidebarWidth} maxHeight={winH * 0.72} select={selectLayer}
+        openFrame={id => { setActiveFrameId(id); selectLayer(id); }} update={update} back={onBack}
+        motion={() => frame && onMotion(frame.id)} close={() => setShowLayers(false)} pick={pick} tool={tool} preset={addFramePreset}
+        fallback={
+      (
+        <View style={[ui.panel, s.left, narrow && s.overlayLeft, narrow && { maxHeight: winH * 0.72 }]}>
           <View style={s.fileTabs}>
-            <View style={s.fileTabOn}><Text style={s.fileTabOnText}>Layers</Text></View>
-            <Text style={s.fileTab}>Assets</Text>
+            <Text style={ui.panelTitle}>Layers</Text>
             <View style={{ flex: 1 }} />
-            <Icon name="search" size={16} color={t.color.textSecondary} />
+            {narrow && <EditorButton label="Close layers" icon="x" iconOnly onPress={() => setShowLayers(false)} />}
           </View>
           <View style={s.searchBox}>
             <Icon name="search" size={13} color={t.color.textMuted} />
             <TextInput value={layerQuery} onChangeText={setLayerQuery} placeholder="Search layers…" placeholderTextColor={t.color.textMuted} style={s.searchInput} accessibilityLabel="Search layers" />
           </View>
           <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-            <View style={s.secRow}><Text style={s.secLabel}>Pages</Text><Pressable onPress={() => add('frame')} accessibilityLabel="Add frame"><Icon name="plus" size={15} color={t.color.textSecondary} /></Pressable></View>
+            <View style={s.secRow}><Text style={s.secLabel}>Frames</Text><Pressable onPress={() => add('frame')} accessibilityLabel="Add frame"><Icon name="plus" size={15} color={t.color.textSecondary} /></Pressable></View>
             {frames.map((f) => (
               <Pressable key={f.id} onPress={() => { setActiveFrameId(f.id); selectLayer(f.id); }} style={[s.pageRow, activeFrameId === f.id && s.pageOn]}>
                 <Text style={[s.pageText, activeFrameId === f.id && s.pageTextOn]} numberOfLines={1}>{f.name}</Text>
               </Pressable>
             ))}
             {frames.length === 0 && <Text style={s.muted}>No frames yet.</Text>}
-            <Pressable onPress={onMotion} style={s.pageRow}><Text style={s.pageText}>Motion</Text></Pressable>
             <View style={s.presetWrap}>
               {FRAME_PRESETS.map((p) => <Pressable key={p.label} onPress={() => addFramePreset(p.width, p.height)} style={s.preset}><Text style={s.presetText}>{p.label}</Text></Pressable>)}
             </View>
@@ -293,22 +432,16 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
               const primary = selectedId === l.id;
               return (
                 <Pressable key={l.id} onPress={(e) => selectLayer(l.id, !!(e.nativeEvent as { shiftKey?: boolean }).shiftKey)} style={[s.layerRow, sel && s.layerSel, primary && s.layerPrimary, l.parentId === frame?.id && s.layerIndent]}>
-                  <Icon name={l.name === 'Background' ? 'image' : iconFor(l.type)} size={14} color={primary ? '#FFFFFF' : sel ? t.color.text : t.color.textSecondary} />
-                  <Text style={[s.layerName, sel && s.layerNameSel, primary && { color: '#FFFFFF' }]} numberOfLines={1}>{l.name}</Text>
-                  <Pressable onPress={() => update(l.id, { visible: !l.visible })} accessibilityLabel={l.visible ? `Hide ${l.name}` : `Show ${l.name}`}><Icon name={l.visible ? 'eye' : 'eyeOff'} size={14} color={primary ? '#FFFFFF' : t.color.textSecondary} /></Pressable>
-                  <Pressable onPress={() => update(l.id, { locked: !l.locked })} accessibilityLabel={l.locked ? `Unlock ${l.name}` : `Lock ${l.name}`}><Icon name={l.locked ? 'lock' : 'unlock'} size={11} color={primary ? '#FFFFFF' : l.locked ? t.color.text : t.color.textMuted} /></Pressable>
+                  <Icon name={l.name === 'Background' ? 'image' : iconFor(l.type)} size={14} color={primary ? t.color.text : sel ? t.color.text : t.color.textSecondary} />
+                  <Text style={[s.layerName, sel && s.layerNameSel, primary && { color: t.color.text }]} numberOfLines={1}>{l.name}</Text>
+                  <Pressable onPress={() => update(l.id, { visible: !l.visible })} accessibilityLabel={l.visible ? `Hide ${l.name}` : `Show ${l.name}`}><Icon name={l.visible ? 'eye' : 'eyeOff'} size={14} color={primary ? t.color.text : t.color.textSecondary} /></Pressable>
+                  <Pressable onPress={() => update(l.id, { locked: !l.locked })} accessibilityLabel={l.locked ? `Unlock ${l.name}` : `Lock ${l.name}`}><Icon name={l.locked ? 'lock' : 'unlock'} size={11} color={primary ? t.color.text : l.locked ? t.color.text : t.color.textMuted} /></Pressable>
                 </Pressable>
               );
             })}
-            {layerQuery.trim() && shownChildren.length === 0 && <Text style={s.muted}>No layers match “{layerQuery.trim()}”.</Text>}
+            {layerQuery.trim().length > 0 && shownChildren.length === 0 && <Text style={s.muted}>No layers match “{layerQuery.trim()}”.</Text>}
             {selectedIds.length > 1 && <Text style={s.muted}>{selectedIds.length} layers selected · Delete/Duplicate/arrows act on all · Shift-click toggles</Text>}
-            <View style={s.quickAdd}>
-              {(['rectangle', 'ellipse', 'line'] as LayerKind[]).map((k) => (
-                <Pressable key={k} onPress={() => add(k)} style={s.quickBtn}><Text style={s.quickText}>{k === 'rectangle' ? 'Rect' : k === 'ellipse' ? 'Ellipse' : 'Line'}</Text></Pressable>
-              ))}
-              <Pressable onPress={undo} disabled={past.length === 0} style={[s.quickBtn, past.length === 0 && s.quickOff]}><Text style={s.quickText}>Undo</Text></Pressable>
-              <Pressable onPress={redo} disabled={future.length === 0} style={[s.quickBtn, future.length === 0 && s.quickOff]}><Text style={s.quickText}>Redo</Text></Pressable>
-            </View>
+
           </ScrollView>
           <View style={s.leftFoot}>
             <View style={s.footZoom}>
@@ -319,14 +452,25 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
             <Icon name="layout" size={16} color={t.color.textMuted} />
           </View>
         </View>
-      )}
-      <View style={s.center}>
-        {narrow && (showLayers || showInspector) && <Text style={s.muted}>Panels open as overlays on small screens — canvas stays primary. Tap Layers/Inspector again to close.</Text>}
+      )
+        } />}
+      <View style={[s.center, { backgroundColor: page.background }]}>
+        <CanvasGrid />
+        <DesignCanvas doc={doc} pageId={page.id} fitPageRequest={fitPageRequest} frame={frame} selectedIds={selectedIds} scale={renderScale} zoom={zoom} pan={pan} tool={tool}
+          fitSelectionRequest={fitSelectionRequest} select={selectIds} change={applyDocument} begin={beginTransient} end={endTransient}
+          setView={(nextZoom, nextPan) => { setZoom(nextZoom); setPan(nextPan); }}
+          create={(kind, bounds, parentId) => {
+            const count = docRef.current.layers.filter(l => l.type === kind && (kind === 'frame' || l.parentId === frame?.id)).length + 1;
+            const layer = { ...createLayer(kind, count, kind === 'frame' ? null : parentId), pageId: page.id, ...(kind === 'frame' ? { fill: '#FFFFFF' } : {}), ...bounds };
+            commit({ ...docRef.current, layers: [...docRef.current.layers, layer] });
+            if (kind === 'frame') setActiveFrameId(layer.id);
+            selectLayer(layer.id); setTool('move');
+          }} fallback={
         <ScrollView contentContainerStyle={s.stage} showsVerticalScrollIndicator={false}>
           {frame && (
             <View style={s.frameMeta}>
-              <Text style={s.frameLabel}>{frame.name === 'frame-main' || frame.name === 'Main Intro' ? 'Hero Frame' : frame.name}</Text>
-              <Text style={s.frameSize}>{frame.width} × {frame.height}</Text>
+              <Text style={s.frameLabel}>{frame.name}</Text>
+              <Text onPress={fitToScreen} accessibilityRole="button" accessibilityLabel="Fit canvas" style={s.frameSize}>{frame.width} × {frame.height} · Fit</Text>
             </View>
           )}
           <View style={s.artWrap} {...(stagePan ? stagePan.panHandlers : {})}>
@@ -340,154 +484,65 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
               </View>
             ) : <Text style={s.muted}>Add a frame to begin.</Text>}
           </View>
+          {frame && children.length === 0 && <Text style={s.muted}>Choose Shape or Add Text in the toolbar to start this frame.</Text>}
           {selected && selected.type !== 'frame' && (
-            <View style={s.contextBar}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, maxWidth: '96%' }} contentContainerStyle={s.contextBar}>
               <Text style={s.contextLabel} numberOfLines={1}>{selected.name}</Text>
-              {(['left', 'centerX', 'right', 'top', 'centerY', 'bottom'] as const).map((m) => (
-                <Pressable key={m} onPress={() => alignSelected(m)} style={s.contextBtn} accessibilityLabel={`Align ${m}`}><Text style={s.contextText}>{m === 'centerX' ? 'Center H' : m === 'centerY' ? 'Center V' : m[0].toUpperCase() + m.slice(1)}</Text></Pressable>
-              ))}
-              <Pressable onPress={duplicate} style={s.contextBtn} accessibilityLabel="Duplicate selected"><Text style={s.contextText}>Duplicate</Text></Pressable>
-              <Pressable onPress={() => update(selected.id, { locked: !selected.locked })} style={s.contextBtn} accessibilityLabel={selected.locked ? 'Unlock selected' : 'Lock selected'}><Text style={s.contextText}>{selected.locked ? 'Unlock' : 'Lock'}</Text></Pressable>
-              {selectedIds.length >= 3 && <Pressable onPress={() => distributeSelected('x')} style={s.contextBtn} accessibilityLabel="Distribute horizontally"><Text style={s.contextText}>Distribute H</Text></Pressable>}
-              {selectedIds.length >= 3 && <Pressable onPress={() => distributeSelected('y')} style={s.contextBtn} accessibilityLabel="Distribute vertically"><Text style={s.contextText}>Distribute V</Text></Pressable>}
-              <Pressable onPress={() => { setPan({ x: 0, y: 0 }); }} style={s.contextBtn} accessibilityLabel="Reset canvas pan"><Text style={s.contextText}>Reset view</Text></Pressable>
+              {alignmentOptions.map(option => <EditorButton key={option.value} label={option.label} icon={option.icon} iconOnly onPress={() => alignSelected(option.value)} disabled={selected.locked} />)}
+              <View style={s.toolDivider} />
+              <EditorButton label="Duplicate selected" icon="duplicate" iconOnly onPress={duplicate} />
+              <EditorButton label={selected.locked ? 'Unlock selected' : 'Lock selected'} icon={selected.locked ? 'lock' : 'unlock'} iconOnly onPress={() => update(selected.id, { locked: !selected.locked })} />
+              {selectedIds.length >= 3 && <><EditorButton label="Distribute horizontally" icon="distributeH" iconOnly onPress={() => distributeSelected('x')} /><EditorButton label="Distribute vertically" icon="distributeV" iconOnly onPress={() => distributeSelected('y')} /></>}
+            </ScrollView>
+          )}
+        </ScrollView>
+        } />
+        <View style={s.dockWrap}>
+          {Platform.OS === 'web' && selected && selected.type !== 'frame' && tool === 'move' && (
+            <View pointerEvents="box-none" style={s.selectionDockWrap}>
+              <View accessibilityRole="toolbar" accessibilityLabel="Selection actions" style={s.selectionDock}>
+                <Text numberOfLines={1} style={s.selectionName}>{selectedIds.length === 1 ? selected.name : `${selectedIds.length} layers`}</Text>
+                <EditorButton label="Fit selected layers" icon="layout" iconOnly pill onPress={() => setFitSelectionRequest(n => n + 1)} />
+                <EditorButton label="Duplicate selection" icon="duplicate" iconOnly pill onPress={duplicate} />
+              </View>
             </View>
           )}
-          {!compact && <Text style={s.stageNote}>{children.length} layers · drag to move · drag corner to resize · arrows nudge · source IDs stay stable into Motion</Text>}
-          {exportNote && <Text style={s.stageNote}>{exportNote}</Text>}
-        </ScrollView>
-        <View style={s.dockWrap}>
-          <View style={s.dock}>
-            {([
-              { k: 'move', icon: 'move', label: 'Select' },
-              { k: 'frame', icon: 'frame', label: 'Frame' },
-              { k: 'rectangle', icon: 'rect', label: 'Shape' },
-              { k: 'ellipse', icon: 'ellipse', label: 'Ellipse' },
-              { k: 'line', icon: 'line', label: 'Line' },
-              { k: 'text', icon: 'text', label: 'Add Text' },
-              { k: 'image', icon: 'image', label: 'Image' },
-              { k: 'hand', icon: 'hand', label: 'Pan' },
-            ] as { k: 'move' | LayerKind | 'hand'; icon: IconName; label: string }[]).map((b) => {
-              const on = tool === b.k;
-              return (
-                <Pressable key={b.k} onPress={() => pick(b.k)} style={[s.tool, on && s.toolOn]} accessibilityLabel={b.label}>
-                  <Icon name={b.icon} size={20} color={on ? '#FFFFFF' : t.color.text} />
-                  <Text style={[s.toolLabel, on && s.toolLabelOn]}>{b.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} percent={pct} fit={fitToScreen}
+            showLabels={!narrow && winW - sidebarWidth - 280 >= 420} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length}
+            zoomIn={() => setZoomClamped(zoom * 1.25)} zoomOut={() => setZoomClamped(zoom / 1.25)} />
         </View>
       </View>
       {rightVisible && (
-        <View style={[s.right, narrow && s.overlayRight]}>
-          <View style={s.tabs}>
-            {(['design', 'prototype'] as InspectorTab[]).map((k) => (
-              <Pressable key={k} onPress={() => setTab(k)} style={[s.tabWrap, tab === k && { backgroundColor: '#262626', borderColor: '#262626' }]}>
-                <Text style={[s.tabText, tab === k && s.tabTextOn]}>{k === 'design' ? 'Design' : 'Prototype'}</Text>
-                {tab === k && <View style={s.tabLine} />}
-              </Pressable>
-            ))}
-            <View style={{ flex: 1 }} />
-            <Text style={s.zoomPct}>{pct}%</Text>
+        <View style={[ui.panel, ui.floatingPanel, s.right, narrow && s.overlayRight, narrow && { maxHeight: winH * 0.72 }]}>
+          <View style={ui.panelHeader}>
+            <View style={ui.row}><View style={{ flex: 1 }}><SegmentedControl label="Inspector tabs" value={tab} onChange={setTab}
+              options={[{ value: 'design', label: 'Design' }, { value: 'prototype', label: 'Prototype' }]} /></View>
+              {narrow && <EditorButton label="Close inspector" icon="x" iconOnly onPress={() => setShowInspector(false)} />}
+            </View>
           </View>
           {tab !== 'design' ? (
             <View style={s.soonPanel}>
-              <Text style={s.soonTitle}>Prototype — Coming next</Text>
-              <Text style={s.muted}>Interactive prototyping and spec inspect are planned. Design properties stay fully editable here.</Text>
-              <Pressable onPress={() => setTab('design')} style={s.ghostBtn}><Text style={s.ghostText}>Back to Design</Text></Pressable>
+              <Text style={s.soonTitle}>On tap</Text>
+              <Text style={s.muted}>{selected && selected.type !== 'frame' ? `Choose the destination for ${selected.name}.` : 'Select a layer to link it to another frame.'}</Text>
+              {selected && selected.type !== 'frame' && <ScrollView style={{ maxHeight: 240 }}>
+                {[{ id: '', name: 'No destination' }, ...frames.filter(f => f.id !== frame?.id)].map(f =>
+                  <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`Destination: ${f.name}`} onPress={() => update(selected.id, { prototypeTargetId: f.id || undefined })} style={s.pageRow}>
+                    <Text>{(selected.prototypeTargetId ?? '') === f.id ? '✓  ' : ''}{f.name}</Text>
+                  </Pressable>)}
+              </ScrollView>}
+              <Pressable disabled={!frame} accessibilityRole="button" onPress={() => setPresenting(frame?.id ?? null)} style={s.headBtn}><Text>Preview prototype</Text></Pressable>
             </View>
           ) : selected ? (
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={s.selName} numberOfLines={1}>{selected.name}</Text>
-              <Text style={s.selType}>{selected.type === 'text' ? 'Text' : selected.type === 'frame' ? 'Frame' : selected.type[0].toUpperCase() + selected.type.slice(1)}{selectedIds.length > 1 ? ` · +${selectedIds.length - 1} more selected` : ''}</Text>
-              <View style={s.groupHead}><Text style={s.groupTitle}>Position</Text></View>
-              <View style={s.alignRow}>
-                {(['left', 'centerX', 'right', 'top', 'centerY', 'bottom'] as const).map((m) => (
-                  <Pressable key={m} onPress={() => alignSelected(m)} style={s.alignBtn} accessibilityLabel={`Align ${m}`}><Text style={s.alignBtnText}>{m === 'centerX' ? 'Ctr H' : m === 'centerY' ? 'Ctr V' : m}</Text></Pressable>
-                ))}
-              </View>
-              <View style={s.grid2}>
-                <View style={s.fieldBox}><Text style={s.fieldK}>X</Text><TextInput keyboardType="numeric" value={String(Math.round(selected.x))} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { x: Number(v) || 0 }, false)} style={s.fieldV} accessibilityLabel="Position X" /></View>
-                <View style={s.fieldBox}><Text style={s.fieldK}>Y</Text><TextInput keyboardType="numeric" value={String(Math.round(selected.y))} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { y: Number(v) || 0 }, false)} style={s.fieldV} accessibilityLabel="Position Y" /></View>
-              </View>
-              <View style={s.grid2}>
-                <View style={s.fieldBox}><Text style={s.fieldK}>∠</Text><TextInput keyboardType="numeric" value={String(selected.rotation)} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { rotation: Number(v) || 0 }, false)} style={s.fieldV} accessibilityLabel="Rotation degrees" /></View>
-                <View style={s.fieldBox}><Text style={s.fieldK}>Name</Text><TextInput value={selected.name} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { name: v }, false)} style={s.fieldV} accessibilityLabel="Layer name" /></View>
-              </View>
-              <View style={s.grid2}>
-                <Pressable onPress={() => update(selected.id, { scaleX: -selected.scaleX })} style={s.small} accessibilityLabel="Flip horizontal"><Text style={s.smallText}>Flip H</Text></Pressable>
-                <Pressable onPress={() => update(selected.id, { scaleY: -selected.scaleY })} style={s.small} accessibilityLabel="Flip vertical"><Text style={s.smallText}>Flip V</Text></Pressable>
-              </View>
-              <Text style={s.groupTitle}>Layout</Text>
-              <View style={s.grid2}>
-                <View style={s.fieldBox}><Text style={s.fieldK}>W</Text><TextInput keyboardType="numeric" value={String(Math.round(selected.width))} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { width: Math.max(4, Number(v) || 0) }, false)} style={s.fieldV} accessibilityLabel="Width" /></View>
-                <View style={s.fieldBox}><Text style={s.fieldK}>H</Text><TextInput keyboardType="numeric" value={String(Math.round(selected.height))} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { height: Math.max(4, Number(v) || 0) }, false)} style={s.fieldV} accessibilityLabel="Height" /></View>
-              </View>
-              <View style={s.grid2}>
-                <View style={s.fieldBox}><Text style={s.fieldK}>SX %</Text><TextInput keyboardType="numeric" value={String(Math.round(selected.scaleX * 100))} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { scaleX: (Number(v) || 0) / 100 }, false)} style={s.fieldV} accessibilityLabel="Scale X percent" /></View>
-                <View style={s.fieldBox}><Text style={s.fieldK}>SY %</Text><TextInput keyboardType="numeric" value={String(Math.round(selected.scaleY * 100))} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { scaleY: (Number(v) || 0) / 100 }, false)} style={s.fieldV} accessibilityLabel="Scale Y percent" /></View>
-              </View>
-              <Text style={s.groupTitle}>Appearance</Text>
-              <View style={s.grid2}>
-                <View style={s.fieldBox}><Text style={s.fieldK}>● %</Text><TextInput keyboardType="numeric" value={String(Math.round(selected.opacity * 100))} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { opacity: Math.max(0, Math.min(1, (Number(v) || 0) / 100)) }, false)} style={s.fieldV} accessibilityLabel="Opacity percent" /></View>
-                <View style={s.fieldBox}><Text style={s.fieldK}>⌐</Text><TextInput keyboardType="numeric" value={String(selected.cornerRadius)} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { cornerRadius: Math.max(0, Number(v) || 0) }, false)} style={s.fieldV} accessibilityLabel="Corner radius" /></View>
-              </View>
-              <View style={s.grid2}>
-                <View style={s.fieldBox}><Text style={s.fieldK}>Stroke</Text><TextInput value={selected.stroke} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { stroke: v }, false)} style={s.fieldV} accessibilityLabel="Stroke color hex" /></View>
-                <View style={s.fieldBox}><Text style={s.fieldK}>SW</Text><TextInput keyboardType="numeric" value={String(selected.strokeWidth)} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { strokeWidth: Math.max(0, Number(v) || 0) }, false)} style={s.fieldV} accessibilityLabel="Stroke width" /></View>
-              </View>
-              {selected.type === 'text' && (
-                <View>
-                  <Text style={s.groupTitle}>Typography</Text>
-                  <View style={s.fieldWide}><Text style={s.fieldWideText}>Inter</Text></View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
-                    {(['400', '500', '600', '700', '800'] as const).map((w) => (
-                      <Pressable key={w} onPress={() => update(selected.id, { fontWeight: w, ...(selected.textRuns?.length ? { textRuns: selected.textRuns.map((run, i) => (i === 1 ? { ...run, fontWeight: w } : run)) } : {}) })} style={[s.weightChip, selected.fontWeight === w && s.weightOn]} accessibilityLabel={`Font weight ${w}`}><Text style={[s.weightText, selected.fontWeight === w && s.weightTextOn]}>{w}</Text></Pressable>
-                    ))}
-                  </View>
-                  <View style={s.grid2}>
-                    <View style={s.fieldBox}><Text style={s.fieldK}>Size</Text><TextInput keyboardType="numeric" value={String(selected.fontSize ?? 32)} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => { const fontSize = Number(v) || 32; update(selected.id, { fontSize, ...(selected.textRuns?.length ? { textRuns: selected.textRuns.map((run, i) => i === 1 ? { ...run, fontSize } : run) } : {}) }, false); }} style={s.fieldV} accessibilityLabel="Font size" /></View>
-                    <View style={s.fieldBox}><Text style={s.fieldK}>Align</Text><View style={{ flexDirection: 'row', gap: 4 }}>{(['left', 'center', 'right'] as const).map((a) => <Pressable key={a} onPress={() => update(selected.id, { textAlign: a })} accessibilityLabel={`Align text ${a}`}><Text style={[s.alignChoice, selected.textAlign === a && s.alignChoiceOn]}>{a === 'left' ? 'L' : a === 'center' ? 'C' : 'R'}</Text></Pressable>)}</View></View>
-                  </View>
-                  <Text style={s.fieldLabel}>TEXT</Text>
-                  <TextInput multiline value={selected.text ?? ''} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => update(selected.id, { text: v, ...(selected.textRuns?.length ? { textRuns: selected.textRuns.map((run, i) => i === 1 ? { ...run, text: v } : run) } : {}) }, false)} style={[s.input, { minHeight: 52 }]} accessibilityLabel="Text content" />
-                </View>
-              )}
-              <View style={s.groupHead}><Text style={s.groupTitle}>Fill</Text></View>
-              <View style={s.fillRow}>
-                <View style={[s.swatchBig, { backgroundColor: /^#[0-9A-Fa-f]{6}$/.test(selected.fill) ? selected.fill : '#FFFFFF' }]} />
-                <TextInput value={selected.fill} onFocus={beginTransient} onBlur={endTransient} onChangeText={(v) => { const fill = v.startsWith('#') ? v : `#${v}`; update(selected.id, { fill, ...(selected.textRuns?.length ? { textRuns: selected.textRuns.map((run, i) => i === 1 ? { ...run, fill } : run) } : {}) }, false); }} style={[s.fieldV, { flex: 1 }]} accessibilityLabel="Fill color hex" />
-                <Text style={s.fillPct}>{Math.round(selected.opacity * 100)}%</Text>
-              </View>
-              <Text style={s.brandLabel}>Grayscale</Text>
-              <View style={s.swRow}>
-                {PALETTE.map((c) => <Pressable key={c} onPress={() => update(selected.id, { fill: c, ...(selected.textRuns?.length ? { textRuns: selected.textRuns.map((run, i) => i === 1 ? { ...run, fill: c } : run) } : {}) })} style={[s.sw, { backgroundColor: c }, selected.fill === c && s.swOn]} />)}
-              </View>
-              {selected.type === 'frame' && (
-                <View>
-                  <Text style={s.fieldLabel}>CLIP CONTENT</Text>
-                  <Pressable onPress={() => update(selected.id, { clip: !selected.clip })} style={s.toggle}><Text style={s.toggleText}>{selected.clip ? 'Clipping on' : 'Clipping off'}</Text></Pressable>
-                </View>
-              )}
-              <View style={s.btnRow}>
-                <Pressable onPress={() => update(selected.id, { visible: !selected.visible })} style={s.small}><Text style={s.smallText}>{selected.visible ? 'Hide' : 'Show'}</Text></Pressable>
-                <Pressable onPress={() => update(selected.id, { locked: !selected.locked })} style={s.small}><Text style={s.smallText}>{selected.locked ? 'Unlock' : 'Lock'}</Text></Pressable>
-                <Pressable onPress={duplicate} style={s.small}><Text style={s.smallText}>Duplicate</Text></Pressable>
-              </View>
-              <View style={s.btnRow}>
-                <Pressable onPress={() => reorder(1)} style={s.small}><Text style={s.smallText}>Bring fwd</Text></Pressable>
-                <Pressable onPress={() => reorder(-1)} style={s.small}><Text style={s.smallText}>Send back</Text></Pressable>
-              </View>
-              <Pressable onPress={remove} style={s.delete}><Text style={s.deleteText}>Delete layer{selectedIds.length > 1 ? `s (${selectedIds.length})` : ''}</Text></Pressable>
-              <View style={s.groupHead}><Text style={s.groupTitle}>Export</Text></View>
-              <Pressable onPress={exportSvg} style={s.exportBtn} accessibilityRole="button" accessibilityLabel="Export frame as SVG"><Text style={s.exportText}>Export frame as SVG</Text></Pressable>
-              <Text style={s.muted}>SVG exports the current frame exactly as drawn. PNG/JPEG/GIF/MP4 are not generated in this build — see Export notes after exporting.</Text>
-              {exportNote && <Text style={s.shareNote}>{exportNote}</Text>}
-              <Text style={s.inspectorFoot}>INSPECTOR · Ctrl/⌘ Z undo · Del delete · Ctrl/⌘ D duplicate · arrows nudge</Text>
-            </ScrollView>
+            <DesignInspector key={selected.id} canAlign={canAlign} inheritedLocked={layerState(doc, selected).locked && !selected.locked} layer={selected} count={selectedIds.length} update={updateSelection}
+              begin={beginTransient} end={endTransient} align={alignSelected} duplicate={duplicate} remove={remove} reorder={reorder} />
           ) : (
-            <Text style={s.muted}>Select a frame or layer. Drag on canvas to move; edit numbers for precision.</Text>
+            <View>
+              <InspectorSection title="Canvas">
+                <PropertyField label="Canvas color hex" value={page.background} onFocus={beginTransient} onBlur={endTransient} onChange={updateBackground}
+                  leading={<ColorSwatch value={page.background} label="Choose canvas color" begin={beginTransient} end={endTransient} change={updateBackground} />} />
+              </InspectorSection>
+              <InspectorSection title="Export"><EditorButton label="Export current frame" icon="export" disabled={!frame} onPress={() => setExporting(true)} /></InspectorSection>
+            </View>
           )}
         </View>
       )}
@@ -497,6 +552,8 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
 }
 
 const s = StyleSheet.create({
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.12)', zIndex: 22 },
+  toolDivider: { width: 1, height: 20, backgroundColor: t.color.dividerSoft, marginHorizontal: 3 },
   root: { flex: 1, backgroundColor: t.color.canvas, flexDirection: 'column' },
   header: { height: 56, backgroundColor: t.color.panel, borderBottomWidth: 1, borderColor: t.color.divider, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 },
   backBtn: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
@@ -505,14 +562,14 @@ const s = StyleSheet.create({
   menuRow: { height: 32, backgroundColor: t.color.sidebar, borderBottomWidth: 1, borderColor: t.color.divider, flexDirection: 'row', alignItems: 'center', gap: 64, paddingHorizontal: 16 },
   menuItem: { fontSize: 12, color: t.color.text },
   menuRight: { fontSize: 12, color: t.color.textSecondary },
-  body: { flex: 1, flexDirection: 'row', minHeight: 0 },
+  body: { flex: 1, flexDirection: 'row', minHeight: 0, padding: 12, gap: 12 },
   headBtn: { height: 32, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: t.color.panel, minWidth: 88, alignItems: 'center' },
   headBtnText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
   iconBtn: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   iconGlyph: { fontSize: 15, color: t.color.text },
   exportHead: { height: 32, backgroundColor: '#262626', borderRadius: 4, paddingHorizontal: 16, justifyContent: 'center', minWidth: 132, alignItems: 'center' },
   exportHeadText: { color: '#FFF', fontSize: 12, fontWeight: '500' },
-  left: { width: 240, backgroundColor: t.color.panel, borderRightWidth: 1, borderColor: t.color.divider, padding: 12 },
+  left: { width: 240, padding: 12, boxShadow: t.shadow.panel },
   brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brandHit: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   mark: { width: 22, height: 22, borderRadius: 4, backgroundColor: t.color.brand },
@@ -521,31 +578,31 @@ const s = StyleSheet.create({
   projNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   projName: { fontSize: 13, fontWeight: '600', color: t.color.text, flex: 1 },
   projSub: { fontSize: 11, color: t.color.textSecondary, marginTop: 2 },
-  fileTabs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fileTabs: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
   fileTabOn: { flex: 1, backgroundColor: '#262626', borderRadius: 4, height: 32, alignItems: 'center', justifyContent: 'center' },
   fileTabOnText: { fontSize: 12, fontWeight: '500', color: '#FFFFFF' },
   fileTab: { flex: 1, fontSize: 12, color: t.color.text, textAlign: 'center', borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, height: 32, lineHeight: 30, backgroundColor: t.color.panel, overflow: 'hidden' },
   secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 6 },
   secLabel: { fontSize: 11, fontWeight: '500', color: t.color.textSecondary, letterSpacing: 0.4 },
-  pageRow: { height: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4, borderWidth: 1, borderColor: t.color.divider, marginTop: 6, backgroundColor: t.color.panel },
-  pageOn: { backgroundColor: t.color.selected, borderColor: t.color.divider },
+  pageRow: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 7, marginTop: 4 },
+  pageOn: { backgroundColor: t.color.field },
   pageText: { fontSize: 12, color: t.color.text },
   pageTextOn: { color: t.color.text, fontWeight: '600' },
   presetWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  preset: { backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 8, height: 28, justifyContent: 'center' },
+  preset: { backgroundColor: t.color.field, borderRadius: 6, paddingHorizontal: 8, height: 28, justifyContent: 'center' },
   presetText: { fontSize: 11, color: t.color.text, fontWeight: '500' },
-  layerFrame: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 32, paddingHorizontal: 8, borderRadius: 4, borderWidth: 1, borderColor: t.color.divider, marginTop: 4 },
+  layerFrame: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 8, borderRadius: 6, marginTop: 4 },
   layerFrameText: { fontSize: 12, fontWeight: '600', color: t.color.text, flex: 1 },
   layerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, paddingHorizontal: 8, borderRadius: 4, borderWidth: 1, borderColor: 'transparent', marginTop: 4 },
   layerIndent: { marginLeft: 12 },
   layerSel: { backgroundColor: t.color.selected },
-  layerPrimary: { backgroundColor: '#262626', borderColor: '#262626' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 10, height: 32, marginTop: 12, backgroundColor: t.color.panel },
+  layerPrimary: { backgroundColor: t.color.accentSoft, borderColor: t.color.divider },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 7, paddingHorizontal: 10, height: 34, marginTop: 12, backgroundColor: t.color.field },
   searchInput: { flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
-  overlayLeft: { position: 'absolute', left: 0, top: 88, bottom: 0, zIndex: 20, elevation: 8 },
-  overlayRight: { position: 'absolute', right: 0, top: 88, bottom: 0, zIndex: 20, elevation: 8 },
-  contextBar: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'space-between', backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, padding: 12, marginTop: 16, width: 672, maxWidth: '92%', minHeight: 48 },
-  contextLabel: { fontSize: 12, fontWeight: '600', color: t.color.text, maxWidth: 120 },
+  overlayLeft: { position: 'absolute', left: 8, right: 8, bottom: 8, width: 'auto', zIndex: 25, elevation: 8, borderRadius: 16 },
+  overlayRight: { position: 'absolute', left: 8, right: 8, bottom: 8, width: 'auto', zIndex: 25, elevation: 8, borderRadius: 16 },
+  contextBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 12, padding: 4, marginTop: 16, gap: 2 },
+  contextLabel: { fontSize: 11, fontWeight: '500', color: t.color.textSecondary, maxWidth: 100, paddingHorizontal: 10 },
   contextBtn: { flex: 1, minWidth: 100, height: 32, borderWidth: 1, borderColor: t.color.divider, backgroundColor: t.color.panel, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   contextText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
   alignBtn: { backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 7, height: 28, justifyContent: 'center' },
@@ -561,15 +618,15 @@ const s = StyleSheet.create({
   layerName: { fontSize: 12, color: t.color.text, flex: 1 },
   layerNameSel: { color: t.color.text, fontWeight: '600' },
   rowSel: { backgroundColor: t.color.selected },
-  quickAdd: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  quickBtn: { backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 9, height: 28, justifyContent: 'center' },
+  quickAdd: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: t.color.dividerSoft },
+  quickBtn: { backgroundColor: t.color.field, borderRadius: 6, paddingHorizontal: 9, height: 30, justifyContent: 'center' },
   quickOff: { opacity: 0.45 },
   quickText: { fontSize: 11, color: t.color.text, fontWeight: '500' },
   muted: { fontSize: 11, color: t.color.textMuted, lineHeight: 16 },
   leftFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: t.color.divider, paddingTop: 10, marginTop: 8 },
   footZoom: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   footZoomText: { fontSize: 11, color: t.color.textSecondary },
-  center: { flex: 1, minWidth: 0, backgroundColor: t.color.canvas },
+  center: { flex: 1, minWidth: 0, borderRadius: t.layout.radiusCard },
   topbar: { display: 'none' },
   crumb: { fontSize: 12, fontWeight: '600', color: t.color.text },
   crumbDim: { fontWeight: '400', color: t.color.textSecondary },
@@ -582,18 +639,22 @@ const s = StyleSheet.create({
   openMotion: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 12, height: 32, backgroundColor: t.color.panel },
   openMotionText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
   stage: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 24 },
-  frameMeta: { width: 672, maxWidth: '92%', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  frameMeta: { width: '92%', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
   frameLabel: { fontSize: 12, color: t.color.textSecondary },
   frameSize: { fontSize: 11, color: t.color.textSecondary },
   artWrap: { alignItems: 'center', justifyContent: 'center' },
   stageNote: { fontSize: 11, color: t.color.textMuted, marginTop: 12 },
-  dockWrap: { alignItems: 'center', paddingBottom: 12 },
-  dock: { flexDirection: 'row', backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, padding: 12, gap: 8, flexWrap: 'wrap', justifyContent: 'space-between', width: 672, maxWidth: '92%', minHeight: 64 },
-  tool: { width: 72, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 4, gap: 3 },
-  toolOn: { backgroundColor: '#262626' },
-  toolLabel: { fontSize: 11, color: t.color.textSecondary },
-  toolLabelOn: { color: '#FFF', fontWeight: '500' },
-  right: { width: 272, backgroundColor: t.color.panel, borderLeftWidth: 1, borderColor: t.color.divider, padding: 12 },
+  dockWrap: { alignItems: 'center', paddingTop: 8, paddingBottom: 8 },
+  selectionDockWrap: { position: 'absolute', left: 0, right: 0, bottom: '100%', alignItems: 'center' },
+  selectionDock: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 5, paddingVertical: 3,
+    borderRadius: 999, backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, boxShadow: t.shadow.panel },
+  selectionName: { fontSize: 12, fontWeight: '500', color: t.color.text, maxWidth: 136, marginLeft: 8, marginRight: 4 },
+  dock: { flexDirection: 'row', backgroundColor: '#EBEBEB', borderWidth: 1, borderColor: t.color.divider, borderRadius: 16, padding: 5, gap: 4, justifyContent: 'center', maxWidth: '100%', boxShadow: '0 2px 6px rgba(0,0,0,0.06)' },
+  tool: { width: 62, flexShrink: 1, minWidth: 36, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 11, gap: 4 },
+  toolOn: { backgroundColor: t.color.accentSoft, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' },
+  toolLabel: { fontSize: 10, color: t.color.textSecondary },
+  toolLabelOn: { color: t.color.text, fontWeight: '500' },
+  right: { width: 280 },
   shareRow: { display: 'none' },
   avatar: { width: 24, height: 24, borderRadius: 4, backgroundColor: t.color.selected, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: t.color.text, fontWeight: '600', fontSize: 11 },
@@ -606,7 +667,7 @@ const s = StyleSheet.create({
   tabTextOn: { color: '#FFFFFF', fontWeight: '500' },
   tabLine: { display: 'none' },
   zoomPct: { fontSize: 11, color: t.color.text, fontWeight: '500' },
-  soonPanel: { gap: 8, paddingTop: 12 },
+  soonPanel: { gap: 8, padding: 16 },
   soonTitle: { fontSize: 12, fontWeight: '600', color: t.color.text },
   ghostBtn: { borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, height: 32, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   ghostText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
@@ -618,8 +679,8 @@ const s = StyleSheet.create({
   alignT: { fontSize: 12, fontWeight: '600', color: t.color.textSecondary },
   grid2: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   fieldBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 8, height: 32 },
-  fieldK: { fontSize: 12, color: t.color.textSecondary, minWidth: 12 },
-  fieldV: { flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
+  fieldK: { flexShrink: 0, fontSize: 12, color: t.color.textSecondary, minWidth: 12 },
+  fieldV: { width: 0, flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
   fieldWide: { backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 8, height: 32, justifyContent: 'center', marginBottom: 8 },
   fieldWideText: { fontSize: 12, color: t.color.text },
   fieldLabel: { fontSize: 11, color: t.color.textSecondary, marginTop: 12, marginBottom: 5, fontWeight: '500' },

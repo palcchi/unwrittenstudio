@@ -1,75 +1,44 @@
-# Unwritten Studio — Visual Direction (Figma Source of Truth)
+# Visual direction
 
-The edited Figma file is the only visual source of truth:
-https://www.figma.com/design/e63iUkl3nLeV147oKdfbfp/Unwritten-Studio-—-Product-Design
+## Current shared-canvas direction, December 6
 
-- `4:10` — Home / Recents (1440×900)
-- `6:2` — Design / Single selected (1440×900)
-- `6:75` — Motion / Selected layer (1440×900)
+The current pass corrects the Page/Frame distinction and tightens the web layout. Pages appear above a real Layers tree. The compact sidebar is 240 px wide, resizable from 208 to 360 px, with 28 px rows and File/Tools tabs in its header. The former 56 px navigation rail is removed to increase canvas space. This is a compact adaptation of familiar design-editor patterns, not pixel parity with the latest Figma UI.
 
-Re-inspected via Figma MCP on 2026-12-04 for the visual-fidelity correction
-pass. Rendered Figma chrome is near-neutral grayscale; any earlier
-purple/blue/coral token system is superseded.
+The page canvas remains neutral #F5F5F5, frames are white, fields are #F5F5F5 and selection is blue. Frame names appear above each artboard, and all frames stay visible while selection changes. The grouped bottom toolbar remains. Shift+1 fits the page; Shift+2 fits selection. Captures are in QA_REPORT.md.
 
-## Palette and type
+The document hierarchy follows the official [Figma sidebar guide](https://help.figma.com/hc/en-us/articles/360039831974-Explore-the-navigation-bar-and-left-sidebar). The inspected properties reference remains the official [properties panel guide](https://help.figma.com/hc/en-us/articles/360039832014-Design-prototype-and-explore-layer-properties-in-the-right-sidebar).
 
-- Text `#171717`; secondary `#525252`; muted `#737373`.
-- Primary action / selected state `#262626` (white text); surfaces `#FFFFFF`;
-  subtle sidebar/menu `#F8F8F8`; app/canvas `#F0F0F0`; borders `#D4D4D4`;
-  selected/alt surface `#E5E5E5`.
-- Timeline: unselected keyframes `#525252`, selected `#171717`, playhead
-  `#171717` (1px). Selection handles: white fill, `#525252` stroke, with
-  rotation stem/handle in Design.
-- Danger `#B91C1C` / `#FEF2F2` only for destructive states.
-- Typography is Inter: 11–12px UI text, 12px medium controls, 14px semibold
-  panel titles, 16px section titles, 24px Home page title.
-- Radius is 4px for fields, buttons, cards and panels; dividers are 1px.
+The earlier notes below describe preceding UI passes.
 
-## Layout targets
+## Active direction, web editor
 
-- Home: 240px `#F8F8F8` navigation rail (UNWRITTEN/STUDIO brand, workspace
-  search, Recents/Starred/Drafts/All Projects/Shared Projects/Community,
-  Workspace section, bottom profile). Main content starts at x=240: Recents
-  header (24px) with Import Project (white) + New Project (`#262626`),
-  1px divider, search/filter/sort/grid-list toolbar, Recent projects
-  title/meta, 280×236 cards with 132px `#E5E5E5` previews, Project details
-  panel below. No editorial hero.
-- Design: 56px white header + 32px `#F8F8F8` menu row
-  (File/Edit/View/Object/Text/Arrange/Resources/Help), 240px Layers panel,
-  `#F0F0F0` canvas with 672×378-fit artboard, contextual toolbar and 64px
-  creation toolbar, 272px inspector. Panels are flat with 1px dividers —
-  no floating rounded cards.
-- Motion: same 56+32 header/menu (Composition/Layer/Animation/Effects/
-  Render), 240px composition/layers panel with eye+lock, viewer with safe
-  areas, 272px Properties inspector (Transform, +Keyframe, interpolation,
-  selected keyframe), and a timeline spanning the left+center width with
-  Frame/Play/Loop/Snap transport, ruler, Position/Scale/Rotation/Opacity
-  tracks, gray diamonds and a 1px playhead.
-- Desktop 1440×900 first; narrower widths collapse panels to overlays.
+The latest request prioritizes web, Figma-style interaction and blue accents. The canvas uses a neutral gray workspace, fixed desktop side panels, blue selection outlines, resize handles and primary actions. Earlier reference-image notes below describe the preceding UI pass.
 
-## Assets and implementation
+Draw tools create objects at the pointer location. V returns to selection, H selects pan, Space temporarily pans, the wheel pans and Ctrl/Cmd plus wheel zooms around the cursor. Shift-click extends selection. Shift+1 fits the page and Shift+2 fits selected layers. Double-click text to edit on the canvas.
 
-- `src/theme/tokens.ts` owns the grayscale tokens; legacy semantic names
-  (`accent`, `purple`, `blueAction`, …) are aliases of the grayscale values.
-- Starter content created by `createDesignDocument` matches the Figma
-  artboard (`#E5E5E5` ground, `#171717` headline, `#525252` caption);
-  pre-existing persisted projects keep their saved colors untouched.
-- `src/theme/figmaAssets.tsx` maps local Figma SVGs; `src/theme/icons.tsx`
-  remains the fallback icon set.
+The six images supplied on December 6 are the visual references for this UI pass. The existing Figma file informed the earlier implementation. The latest request prioritizes the attached images.
 
-## Product UX (preserve)
+| Reference | Applied detail |
+|---|---|
+| `reference/IMG_3272.jpeg` | Neutral surfaces, white selected segments, understated borders and grouped appearance controls |
+| `reference/IMG_3273.jpeg` | Inspector sections for layout, appearance, border and fill, gray property fields and clear visibility controls |
+| `reference/IMG_3274.jpeg` | Floating tool dock, compact contextual toolbar and a subtle dotted canvas |
+| `reference/IMG_3275.jpeg` | Light segmented navigation, fine line icons and restrained typography |
+| `reference/IMG_3276.jpeg` | Detached layer and inspector panels with consistent spacing |
+| `reference/IMG_3277.jpeg` | A coordinated viewer, inspector and timeline in Motion |
 
-- Home is a browser over real persisted projects; no fake projects.
-  Starred/Shared/Community remain honest empty/soon states.
-- One project connects editable Design layers to Motion compositions by
-  stable source IDs; never flatten source layers. Deleted sources orphan —
-  never delete — their compositions/keyframes.
-- All editing interactions (drag/resize, keyframes, scrubbing, playback,
-  undo/redo, import/export, persistence) are preserved.
+## Surfaces and controls
 
-## Verification
+Use white panels on a light neutral canvas. Panel borders are subtle. Panels use a 12 px radius, property fields 8 px and the tool dock 16 px. Use small shadows for raised selected segments and the floating dock. Selected rows stay light with dark text. Color in the composition belongs to the artwork.
 
-`npx tsc --noEmit`, `npx expo lint`, `npx expo export --platform web` pass.
-Preview on port 8081 returns HTTP 200. Browser screenshot comparison at
-1440×900 was NOT performed in this environment (no browser automation) —
-do not claim pixel-perfect parity. See `docs/audit/QA_REPORT.md`.
+Use Inter with 11–13 px interface text, 12 px section headings and compact metadata. Use original SVG line icons with a consistent 1.65 stroke and rounded joins. Icon-only actions retain accessible labels.
+
+Shared control definitions live in `src/features/editor/EditorControls.tsx`. The toolbar and inspector share segmented controls, buttons and neutral surface tokens. Property fields show a border on focus. Buttons expose pressed, hovered, selected and disabled states.
+
+## Responsive layout
+
+At 900 px and above, Design uses a 232 px Layers panel, the canvas, and a 296 px inspector. Motion adds its timeline below the layer panel and viewer. The header floats above the workspace.
+
+Below 900 px, panels open as dismissible sheets. The header exposes the panel controls. The canvas and bottom tool dock remain the main editing surfaces. Timeline controls scroll horizontally when space is limited.
+
+Screenshots and actual interaction results are recorded in `docs/QA_REPORT.md`.

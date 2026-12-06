@@ -1,17 +1,42 @@
 # Architecture
 
+## Pages and world coordinates — current web model
+
+A DesignDocument owns `pages: DesignPage[]` and an ordered layer tree. Root layers have `pageId`; descendants inherit the root's page through `parentId`. A page owns its workspace background. Frames are ordinary container layers on that page. Several frames and free objects render together. New projects start with an empty Page 1 and no composition.
+
+`design/pages.ts` resolves page membership and frame ancestry. `design/geometry.ts` composes parent transforms and derives world bounds, parent-space drag deltas and selection roots. The DOM renderer nests local-coordinate layers; selection overlays use world matrices. Moving a frame preserves its children's local coordinates and source IDs. Fit page and fit selection use world bounds. Zoom is absolute; the workspace caches camera state per page for the mounted editor. Active page is a route parameter. Returning from Motion resolves its source frame's page, while an explicit page parameter has priority on reload.
+
+Older v2 envelopes missing Pages are normalized once. Every legacy root receives Page 1 membership. Overlapping root frames are spaced horizontally; child coordinates and animation tracks are unchanged. Before overwriting an existing legacy envelope, persistence saves the exact original value to `unwritten.projects.v2.before-pages`. If that backup cannot be saved, the original stored envelope is retained and the editor reports Session only. The optional page-less input is still accepted for project imports. Backward compatibility is handled within the existing v2 envelope.
+
+Compositions remain linked by sourceFrameId/sourceLayerId. Page and frame world placement have no effect on composition-local animation or frame export. The domain regression script checks unchanged SVG, animation tracks and synchronization after migration/frame movement. No dependency or rendering engine was replaced.
+
+## Current Expo use in the web editor
+
+The repository still enters through `expo-router/entry`. Routes under `src/app` handle project URLs, navigation and reloads. `_layout.tsx` loads Inter through `expo-font`. Expo CLI and Metro serve and export the web application. The browser canvas and menu popovers use React DOM directly within that shell.
+
+The SQLite localStorage installer skips installation on web. Browser project data uses browser localStorage. Native file-picker/share modules resolve from `.native.ts` adapters and are separate from browser file handling.
+
+This menu/toolbar pass retains Expo. Replacing it for a web-only stack would require a coordinated entry, routing, font and build migration. No runtime dependency was added for the menus. `@types/react-dom` was installed through `expo install --dev` to type the React DOM portal API. It has no native configuration or runtime effect.
+
+## Web canvas
+
+`DesignCanvas.web.tsx` handles browser pointer capture, selection, drawing, drag, resize, viewport pan/zoom and inline text editing. Document mutations still flow through DesignWorkspace into the existing project store. The browser viewport and gestures are temporary state. Geometry, text and frame links remain persistent document data. A gesture contributes one undo snapshot. Native imports resolve the fallback adapter in `DesignCanvas.tsx`.
+
+The active delivery target is the web editor. The notes below include earlier architectural decisions and their historical context.
+
 ## Document model (persistent, versioned `schemaVersion: 2`)
 
 ```
-Project ─┬─ DesignDocument ── DesignLayer[] (frames are layers; parentId tree)
+Project ─┬─ DesignDocument ─┬─ DesignPage[] (separate canvases)
+         │                     └─ DesignLayer[] (root pageId; parentId tree)
          └─ Composition[] ─── MotionLayer[] ── AnimatedProperty[] ── Keyframe[]
                               (sourceLayerId → DesignLayer, parentId → MotionLayer)
 ```
 
 Entities from directive §8 map: Project ✓, Frame ✓ (as layer), Layer ✓,
 Composition ✓, Keyframe ✓ (+Bezier), Timeline ✓ (timebase helpers),
-Asset/MediaReference — **not modeled** (no media pipeline), Page — frames
-serve as pages, Effect — **not modeled** (honest empty state), Track —
+Asset/MediaReference — **not modeled** (no media pipeline), Page — persistent
+separate canvases, Effect — **not modeled** (honest empty state), Track —
 derived (layer×property rows). Persistent document state is fully separated
 from UI state (selection, zoom, pan, playhead, panel visibility live only in
 workspace components) and from playback state (`time`, `playing`, `loop`).

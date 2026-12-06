@@ -1,41 +1,42 @@
-// Export pipeline, kept separate from editor UI (brief §11). Only formats
-// that can be generated and verified in this environment are implemented:
-// standalone SVG (vector, opens in any browser) and the versioned project
-// JSON envelope. PNG/JPEG need a rasterizer and MP4/GIF need an encoder —
-// neither exists in the Expo web bundle, so they are reported as unsupported
-// instead of being faked.
+import { aroundPivot, type Affine } from '../animation/affine';
 import type { DesignDocument, DesignLayer } from '../design/document';
 import type { Composition } from '../motion/composition';
-import { anchoredPosition, evaluateCompositionAtTime } from '../animation/evaluate';
+import { evaluateCompositionAtTime } from '../animation/evaluate';
 import type { Project } from '../project/project';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (n: number) => Math.round(n * 100) / 100;
 
-function layerSvg(l: DesignLayer, x: number, y: number, scaleX: number, scaleY: number, rotation: number, opacity: number): string {
-  const w = num(l.width * Math.abs(scaleX));
-  const h = num(l.height * Math.abs(scaleY));
-  const cx = num(x + (l.width * scaleX) / 2);
-  const cy = num(y + (l.height * scaleY) / 2);
-  const transform = `rotate(${num(rotation)} ${cx} ${cy})`;
-  const common = `opacity="${num(Math.max(0, Math.min(1, opacity)))}" transform="${transform}"`;
-  if (l.type === 'text') {
-    const text = (l.text ?? l.name).split('\n');
-    const size = num((l.fontSize ?? 32) * Math.abs(scaleY));
-    const anchor = l.textAlign === 'center' ? 'middle' : l.textAlign === 'right' ? 'end' : 'start';
-    const tx = num(l.textAlign === 'center' ? x + (l.width * scaleX) / 2 : l.textAlign === 'right' ? x + l.width * scaleX : x);
-    return text.map((line, i) => `<text x="${tx}" y="${num(y + size * (i + 1))}" font-family="Inter, sans-serif" font-size="${size}" font-weight="${l.fontWeight ?? '400'}" fill="${esc(l.fill)}" text-anchor="${anchor}" ${common}>${esc(line)}</text>`).join('');
+function layerSvg(layer: DesignLayer, matrix: Affine, opacity: number, fitScale: number, fillOverride?: string, textOverride?: string) {
+  const { width, height } = layer;
+  const fill = esc(fillOverride ?? layer.fill);
+  const style = `fill="${fill}" stroke="${esc(layer.stroke)}" stroke-width="${num(layer.strokeWidth)}"`;
+  const textScale = layer.renderAtFitScale ? 1 / fitScale : 1;
+  let body: string;
+  if (layer.type === 'text') {
+    const runs = layer.textRuns?.length ? layer.textRuns : [{ text: textOverride ?? layer.text ?? layer.name, fontSize: layer.fontSize ?? 32, fill: layer.fill, fontWeight: layer.fontWeight }];
+    const blocks = runs.map(run => ({ ...run, size: run.fontSize * textScale, lines: run.text.split('\n') }));
+    const gap = 16 * textScale;
+    const contentHeight = blocks.reduce((sum, run) => sum + run.size * 1.15 * run.lines.length, 0) + gap * (blocks.length - 1);
+    let top = (height - contentHeight) / 2;
+    const anchor = layer.textAlign === 'right' ? 'end' : layer.textAlign === 'center' ? 'middle' : 'start';
+    const x = anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0;
+    body = blocks.map(run => {
+      const text = run.lines.map(line => {
+        const y = top + run.size * 0.9;
+        top += run.size * 1.15;
+        return `<text x="${num(x)}" y="${num(y)}" font-size="${num(run.size)}" font-weight="${esc(run.fontWeight ?? '400')}" fill="${esc(fillOverride ?? run.fill)}" text-anchor="${anchor}">${esc(line)}</text>`;
+      }).join('');
+      top += gap;
+      return text;
+    }).join('');
+  } else {
+    body = layer.type === 'ellipse'
+      ? `<ellipse cx="${width/2}" cy="${height/2}" rx="${width/2}" ry="${height/2}" ${style}/>`
+      : `<rect width="${width}" height="${height}" rx="${num(layer.cornerRadius)}" ${style}/>`;
+    if (layer.label) body += `<text x="${width/2}" y="${height/2}" text-anchor="middle" dominant-baseline="middle" font-size="${num((layer.labelFontSize ?? 16) * textScale)}" font-weight="${esc(layer.labelFontWeight ?? '600')}" fill="${esc(layer.labelFill ?? '#fff')}">${esc(layer.label)}</text>`;
   }
-  if (l.type === 'ellipse') {
-    return `<ellipse cx="${cx}" cy="${cy}" rx="${num(w / 2)}" ry="${num(h / 2)}" fill="${esc(l.fill)}" stroke="${esc(l.stroke)}" stroke-width="${num(l.strokeWidth)}" ${common}/>`;
-  }
-  if (l.type === 'line') {
-    return `<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(Math.max(1, h))}" fill="${esc(l.fill)}" ${common}/>`;
-  }
-  const label = l.label
-    ? `<text x="${cx}" y="${cy}" font-family="Inter, sans-serif" font-size="${num((l.labelFontSize ?? 16) * Math.abs(scaleY))}" font-weight="${l.labelFontWeight ?? '600'}" fill="${esc(l.labelFill ?? '#FFFFFF')}" text-anchor="middle" dominant-baseline="middle">${esc(l.label)}</text>`
-    : '';
-  return `<g ${common}><rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" rx="${num(l.cornerRadius)}" fill="${esc(l.fill)}" stroke="${esc(l.stroke)}" stroke-width="${num(l.strokeWidth)}"/>${label}</g>`;
+  return `<g font-family="Inter, sans-serif" opacity="${num(opacity)}" transform="matrix(${matrix.join(' ')})">${body}</g>`;
 }
 
 const svgDoc = (width: number, height: number, background: string, body: string, title: string) =>
@@ -47,7 +48,7 @@ export function designFrameToSvg(doc: DesignDocument, frameId: string): string |
   if (!frame) return null;
   const body = doc.layers
     .filter((l) => l.parentId === frame.id && l.visible)
-    .map((l) => layerSvg(l, l.x, l.y, l.scaleX, l.scaleY, l.rotation, l.opacity))
+    .map((l) => layerSvg(l, aroundPivot(l.x,l.y,l.rotation,l.scaleX,l.scaleY,l.width/2,l.height/2), l.opacity, 672 / frame.width))
     .join('');
   return svgDoc(frame.width, frame.height, frame.fill, body, `${doc.name} — ${frame.name}`);
 }
@@ -60,8 +61,7 @@ export function compositionFrameToSvg(project: Project, comp: Composition, time:
   const body = evaluateCompositionAtTime(comp, sources, time)
     .map((e) => {
       if (!e.source) return '';
-      const pos = anchoredPosition(e);
-      return layerSvg(e.source, pos.x, pos.y, e.scaleX * e.perspectiveScale, e.scaleY * e.perspectiveScale, e.rotation, e.opacity);
+      return layerSvg(e.source, e.matrix, e.opacity, Math.min(560 / comp.width, 315 / comp.height), e.motion.fillOverride, e.motion.textOverride);
     })
     .join('');
   return svgDoc(comp.width, comp.height, comp.background, body, `${project.name} — ${comp.name} @ ${time.toFixed(2)}s`);
@@ -70,13 +70,3 @@ export function compositionFrameToSvg(project: Project, comp: Composition, time:
 /** Versioned project JSON (same envelope as persistence) for backup/transfer. */
 export const projectToJson = (p: Project) => JSON.stringify({ version: 2, projects: [p] }, null, 2);
 export const projectsToJson = (ps: Project[]) => JSON.stringify({ version: 2, projects: ps }, null, 2);
-
-export type ExportFormat = 'svg' | 'json' | 'png' | 'jpeg' | 'gif' | 'mp4';
-export const EXPORT_SUPPORT: Record<ExportFormat, { supported: boolean; note: string }> = {
-  svg: { supported: true, note: 'Generated locally as standalone vector SVG.' },
-  json: { supported: true, note: 'Versioned project envelope; re-importable from Home.' },
-  png: { supported: false, note: 'Needs a rasterizer (canvas/Skia) — not in this bundle.' },
-  jpeg: { supported: false, note: 'Needs a rasterizer (canvas/Skia) — not in this bundle.' },
-  gif: { supported: false, note: 'Needs a frame encoder — not implemented.' },
-  mp4: { supported: false, note: 'Needs a video encoder (FFmpeg/native) — not implemented.' },
-};

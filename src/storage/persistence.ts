@@ -1,6 +1,4 @@
-// Local-first persistence. Versioned envelope; migrate() is the single place
-// old saves are upgraded. Web uses localStorage; native keeps an in-memory
-// copy until AsyncStorage/SQLite lands (documented limitation, not fake save).
+import { normalizePages } from '../domain/design/pages';
 import type { Project } from '../domain/project/project';
 import { createProject } from '../domain/project/project';
 
@@ -8,28 +6,58 @@ const KEY = 'unwritten.projects.v2';
 type Envelope = { version: 2; projects: Project[] };
 
 let memory: Project[] | null = null;
-let lastSaveOk = true;
+let migrationBackup: string | null = null;
+let lastSaveOk = false;
+const listeners = new Set<() => void>();
+export function subscribeSaveStatus(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 function readRaw(): string | null {
   try { return (globalThis as any).localStorage?.getItem(KEY) ?? null; } catch { return null; }
 }
-function writeRaw(v: string): boolean {
+function writeKey(key: string, v: string): boolean {
   try {
     const ls = (globalThis as any).localStorage;
-    if (!ls) return false; // native: in-memory only, reported honestly by callers
-    ls.setItem(KEY, v);
-    return ls.getItem(KEY) === v;
+    if (!ls) return false;
+    ls.setItem(key, v);
+    return ls.getItem(key) === v;
   } catch { return false; }
 }
 
-/** Minimal structural guard so a hand-edited or partially written save can
- * never crash the shell: entries without a usable design document are dropped,
- * missing collections are repaired instead of throwing during render. */
-export function isUsableProject(p: unknown): p is Project {
-  if (!p || typeof p !== 'object') return false;
-  const c = p as Partial<Project>;
-  return typeof c.id === 'string' && typeof c.name === 'string'
-    && !!c.design && Array.isArray((c.design as Project['design']).layers)
-    && Array.isArray(c.compositions);
+type RecordValue = Record<string, unknown>;
+const record = (value: unknown): value is RecordValue => typeof value === 'object' && value !== null;
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const positive = (value: unknown) => finite(value) && value > 0;
+const named = (value: RecordValue) => typeof value.id === 'string' && typeof value.name === 'string';
+
+function usableLayer(value: unknown) {
+  if (!record(value) || !named(value) || typeof value.type !== 'string') return false;
+  return ['x', 'y', 'width', 'height', 'opacity', 'rotation', 'scaleX', 'scaleY', 'strokeWidth', 'cornerRadius'].every(k => finite(value[k]))
+    && (value.type !== 'frame' || (positive(value.width) && positive(value.height)))
+    && ['fill', 'stroke'].every(k => typeof value[k] === 'string')
+    && (value.text == null || typeof value.text === 'string')
+    && (value.textRuns == null || (Array.isArray(value.textRuns) && value.textRuns.every(run =>
+      record(run) && typeof run.text === 'string' && typeof run.fill === 'string' && finite(run.fontSize))));
+}
+
+function usableComposition(value: unknown) {
+  if (!record(value) || !named(value) || typeof value.sourceFrameId !== 'string') return false;
+  return ['width', 'height', 'duration', 'frameRate'].every(k => positive(value[k]))
+    && typeof value.background === 'string' && record(value.camera) && finite(value.camera.fov)
+    && Array.isArray(value.lights) && value.lights.every(light => record(light) && named(light))
+    && Array.isArray(value.layers) && value.layers.every(layer => record(layer) && named(layer)
+      && typeof layer.sourceLayerId === 'string' && Array.isArray(layer.properties)
+      && layer.properties.every(track => record(track) && typeof track.property === 'string'
+        && Array.isArray(track.keyframes) && track.keyframes.every(key => record(key)
+          && typeof key.id === 'string' && finite(key.time) && finite(key.value))));
+}
+
+export function isUsableProject(value: unknown): value is Project {
+  return record(value) && named(value) && record(value.design) && named(value.design)
+    && (value.design.pages === undefined || (Array.isArray(value.design.pages) && value.design.pages.length > 0 && value.design.pages.every(page => record(page) && named(page) && typeof page.background === 'string')))
+    && Array.isArray(value.design.layers) && value.design.layers.every(usableLayer)
+    && Array.isArray(value.compositions) && value.compositions.every(usableComposition);
 }
 
 export function sanitizeProjects(list: unknown): Project[] {
@@ -39,7 +67,7 @@ export function sanitizeProjects(list: unknown): Project[] {
   for (const item of list) {
     if (!isUsableProject(item) || seen.has(item.id)) continue; // stable, unique IDs
     seen.add(item.id);
-    out.push({ ...item, schemaVersion: 2, createdAt: item.createdAt ?? item.updatedAt ?? Date.now(), updatedAt: item.updatedAt ?? Date.now() });
+    out.push({ ...item, design: normalizePages(item.design), schemaVersion: 2, createdAt: item.createdAt ?? item.updatedAt ?? Date.now(), updatedAt: item.updatedAt ?? Date.now() });
   }
   return out;
 }
@@ -49,26 +77,32 @@ export function loadProjects(): Project[] {
   const raw = readRaw();
   if (raw == null) {
     // First launch: nothing saved yet. Seed a starter so the canvas isn't empty.
-    memory = [createProject('Untitled project')];
+    memory = [createProject('Motion study · Example', true)];
     return memory;
   }
   try {
     const env = JSON.parse(raw) as Envelope;
     // An empty array is a valid persisted state (user deleted every project):
     // return it as-is instead of recreating a starter/demo project.
-    if (env.version === 2 && Array.isArray(env.projects)) { memory = sanitizeProjects(env.projects); return memory; }
+    if (env.version === 2 && Array.isArray(env.projects)) {
+      if (env.projects.some(p => isUsableProject(p) && !p.design.pages?.length)) migrationBackup = raw;
+      memory = sanitizeProjects(env.projects); return memory;
+    }
   } catch { /* corrupted save → empty below, never silently insert demo content */ }
   // Corrupt or wrong-version save: stay safe and empty rather than inventing content.
   memory = [];
   return memory;
 }
 
-/** Persist and report whether the durable (web localStorage) write landed.
- * On native the in-memory copy always succeeds but nothing is durable across
- * restarts yet, so `durable` stays false and the UI must say "Local draft". */
 export function saveProjects(projects: Project[]): { durable: boolean } {
   memory = projects;
-  lastSaveOk = writeRaw(JSON.stringify({ version: 2, projects } satisfies Envelope));
-  return { durable: lastSaveOk };
+  const backedUp = !migrationBackup || writeKey(KEY + '.before-pages', migrationBackup);
+  if (backedUp) migrationBackup = null;
+  const durable = backedUp && writeKey(KEY, JSON.stringify({ version: 2, projects } satisfies Envelope));
+  if (lastSaveOk !== durable) {
+    lastSaveOk = durable;
+    for (const listener of listeners) listener();
+  }
+  return { durable };
 }
 export const lastSaveWasDurable = () => lastSaveOk;

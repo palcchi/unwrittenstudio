@@ -6,15 +6,16 @@ import { createDesignDocument, createId, framesOf, type DesignDocument } from '.
 import { createComposition, type Composition } from '../motion/composition';
 
 export type Project = {
-  id: string; name: string; createdAt: number; updatedAt: number;
+  id: string; name: string; starred?: boolean; createdAt: number; updatedAt: number;
   design: DesignDocument; compositions: Composition[]; schemaVersion: 2;
 };
 
 export const touch = (p: Project): Project => ({ ...p, updatedAt: Date.now() });
 
-export function createProject(name = 'Untitled project'): Project {
+export function createProject(name = 'Untitled project', demo = false): Project {
   const design = createDesignDocument(`${name} — Design`);
-  const comp = createComposition(design, 'frame-main');
+  if (!demo) design.layers = [];
+  const comp = design.layers[0] ? createComposition(design, design.layers[0].id, 30, 10, demo) : null;
   const now = Date.now();
   return { id: createId('project'), name, createdAt: now, updatedAt: now, design, compositions: comp ? [comp] : [], schemaVersion: 2 };
 }
@@ -54,9 +55,9 @@ export function syncProject(p: Project): Project {
     }
     const sourceLayers = p.design.layers.filter((l) => l.parentId === frame.id && l.motionEnabled !== false);
     const known = new Set(comp.layers.map((l) => l.sourceLayerId));
-    const added = sourceLayers.filter((s) => !known.has(s.id)).map((s) => ({ id: createId('mlayer'), sourceLayerId: s.id, name: s.name, visible: s.visible, locked: false, orphaned: false, is3D: false, properties: [] as Composition['layers'][number]['properties'], parentId: null, anchorX: 0, anchorY: 0, ...(s.name === 'Caption' ? { textOverride: 'Animated layers remain independently editable.' } : {}) }));
+    const added = sourceLayers.filter((s) => !known.has(s.id)).map((s) => ({ id: createId('mlayer'), sourceLayerId: s.id, name: s.name, visible: s.visible, locked: false, orphaned: false, is3D: false, properties: [] as Composition['layers'][number]['properties'], parentId: null, anchorX: 0, anchorY: 0 }));
     if (added.length) changed = true;
-    const layers = [...comp.layers.map((ml) => {
+    const reconciled = [...comp.layers.map((ml) => {
       const src = sourceLayers.find((s) => s.id === ml.sourceLayerId);
       if (src) {
         // Restored or renamed source: relink by stable ID, keep animation data.
@@ -66,9 +67,13 @@ export function syncProject(p: Project): Project {
       if (!ml.orphaned) { changed = true; return { ...ml, orphaned: true }; }
       return ml;
     }), ...added];
+    const bySource = new Map(reconciled.map(layer => [layer.sourceLayerId, layer]));
+    const layers = [...sourceLayers.map(source => bySource.get(source.id)!), ...reconciled.filter(layer => layer.orphaned)];
+    const orderChanged = layers.some((layer, index) => layer !== comp.layers[index]);
+    if (orderChanged) changed = true;
     const metaChanged = comp.name !== frame.name || comp.width !== frame.width || comp.height !== frame.height || comp.background !== frame.fill;
     if (metaChanged) changed = true;
-    return metaChanged || layers.length !== comp.layers.length || layers.some((l, i) => l !== comp.layers[i])
+    return metaChanged || layers.length !== comp.layers.length || orderChanged
       ? { ...comp, name: frame.name, width: frame.width, height: frame.height, background: frame.fill, layers }
       : comp;
   });
