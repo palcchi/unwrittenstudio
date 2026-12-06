@@ -1,3 +1,7 @@
+// On native, install a SQLite-backed localStorage before importing App so the
+// existing versioned persistence layer remains cross-platform. On web this is
+// a no-op and the browser's localStorage stays in use.
+import 'expo-sqlite/localStorage/install';
 import { registerRootComponent } from 'expo';
 
 import App from './App';

@@ -1,6 +1,6 @@
 // Local-first persistence. Versioned envelope; migrate() is the single place
-// old saves are upgraded. Web uses localStorage; native keeps an in-memory
-// copy until AsyncStorage/SQLite lands (documented limitation, not fake save).
+// old saves are upgraded. Web uses browser localStorage; native installs Expo's
+// SQLite-backed localStorage adapter in index.ts before this module is loaded.
 import type { Project } from '../domain/project/project';
 import { createProject } from '../domain/project/project';
 
@@ -15,7 +15,7 @@ function readRaw(): string | null {
 function writeRaw(v: string): boolean {
   try {
     const ls = (globalThis as any).localStorage;
-    if (!ls) return false; // native: in-memory only, reported honestly by callers
+    if (!ls) return false; // unavailable storage is reported honestly by callers
     ls.setItem(KEY, v);
     return ls.getItem(KEY) === v;
   } catch { return false; }
@@ -63,9 +63,8 @@ export function loadProjects(): Project[] {
   return memory;
 }
 
-/** Persist and report whether the durable (web localStorage) write landed.
- * On native the in-memory copy always succeeds but nothing is durable across
- * restarts yet, so `durable` stays false and the UI must say "Local draft". */
+/** Persist and report whether a durable localStorage write landed. On web this
+ * is browser storage; on native it is backed by SQLite via Expo's adapter. */
 export function saveProjects(projects: Project[]): { durable: boolean } {
   memory = projects;
   lastSaveOk = writeRaw(JSON.stringify({ version: 2, projects } satisfies Envelope));
