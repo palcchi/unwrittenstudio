@@ -75,8 +75,8 @@ export type ExportFormat = 'svg' | 'json' | 'png' | 'jpeg' | 'gif' | 'mp4';
 export const EXPORT_SUPPORT: Record<ExportFormat, { supported: boolean; note: string }> = {
   svg: { supported: true, note: 'Generated locally as standalone vector SVG.' },
   json: { supported: true, note: 'Versioned project envelope; re-importable from Home.' },
-  png: { supported: false, note: 'Needs a rasterizer (canvas/Skia) — not in this bundle.' },
-  jpeg: { supported: false, note: 'Needs a rasterizer (canvas/Skia) — not in this bundle.' },
+  png: { supported: typeof document !== 'undefined', note: 'Web canvas export at 1× or 2×.' },
+  jpeg: { supported: typeof document !== 'undefined', note: 'Web canvas export at 1× or 2×.' },
   gif: { supported: false, note: 'Needs a frame encoder — not implemented.' },
   mp4: { supported: false, note: 'Needs a video encoder (FFmpeg/native) — not implemented.' },
 };

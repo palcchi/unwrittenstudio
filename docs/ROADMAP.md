@@ -37,13 +37,15 @@ position parenting (VERIFIED), Classic 3D foundation (2.5D, IN PROGRESS).
 Open: graph handle dragging, parenting rotation/scale inheritance, effects
 stack, masks, pre-compositions, audio/video tracks — NOT STARTED.
 
-## Phase 6 — Export + native platform · BLOCKED (environment)
+## Phase 6 — Export + native platform · IN PROGRESS (native validation pending)
 
 SVG/JSON export VERIFIED. Remaining, in order:
-1. Development-build phase: `npx expo install expo-router expo-sqlite
-   expo-file-system @shopify/react-native-skia react-native-reanimated
-   react-native-gesture-handler` (SDK-58 versions), `expo prebuild`, device
-   verification. Router + SQLite migrations land here, together.
+1. Development-build phase: SQLite-backed local persistence is implemented
+   with Expo's `localStorage` adapter; web continues to use browser storage.
+   Still required: add Expo Router, FileSystem, Skia, Reanimated, and Gesture
+   Handler at SDK-58-compatible versions; migrate routes; create a development
+   build; verify save/reopen and rendering on Android and iOS. Keep CNG native
+   projects generated with `expo prebuild` rather than editing them by hand.
 2. Frame-sequence MP4 via an `expo-video-encoder`-class module (FFmpegKit
    is retired — do not install it) behind `src/domain/export`, with
    progress/cancel/error states. No fake success messages, ever.

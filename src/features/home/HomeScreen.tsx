@@ -4,7 +4,8 @@ import { Text, TextInput } from '../../theme/typography';
 import type { Project } from '../../domain/project/project';
 import { framesOf } from '../../domain/design/document';
 import { tokens as t } from '../../theme/tokens';
-import { Icon } from '../../theme/icons';
+import { DesignIcon } from '../../theme/figmaAssets';
+import { Icon, type IconName } from '../../theme/icons';
 import { projectsToJson } from '../../domain/export/svg';
 import { downloadTextFile } from '../export/download';
 
@@ -24,18 +25,18 @@ const editedLabel = (ts: number) => {
   return 'Edited ' + new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
-const NAV: { key: Nav; label: string; glyph: string }[] = [
-  { key: 'recents', label: 'Recents', glyph: '◷' },
-  { key: 'starred', label: 'Starred', glyph: '☆' },
-  { key: 'drafts', label: 'Drafts', glyph: '▧' },
-  { key: 'all', label: 'All projects', glyph: '▤' },
-  { key: 'shared', label: 'Shared Projects', glyph: '▥' },
-  { key: 'community', label: 'Community', glyph: '♧' },
+const NAV: { key: Nav; label: string; icon: IconName }[] = [
+  { key: 'recents', label: 'Recents', icon: 'clock' },
+  { key: 'starred', label: 'Starred', icon: 'star' },
+  { key: 'drafts', label: 'Drafts', icon: 'draft' },
+  { key: 'all', label: 'All projects', icon: 'grid' },
+  { key: 'shared', label: 'Shared Projects', icon: 'layers' },
+  { key: 'community', label: 'Community', icon: 'community' },
 ];
 
 // Figma project previews sit on a neutral gray surround (#E5E5E5 in 4:10);
 // the frame artwork itself carries any color, so cards stay grayscale.
-const THUMB_TINTS = ['#EFEFEF', '#EFEFEF', '#EFEFEF'] as const;
+
 
 export function HomeScreen({ projects, onOpen, onCreate, onDuplicate, onDelete, onRename, onImport }: Props) {
   const { width } = useWindowDimensions();
@@ -97,38 +98,38 @@ export function HomeScreen({ projects, onOpen, onCreate, onDuplicate, onDelete, 
             <Text style={s.logoSub}>STUDIO</Text>
           </View>
           <View style={s.searchBox}>
-            <Text style={s.searchGlyph}>⌕</Text>
+            <DesignIcon name="search" size={14} />
             <TextInput value={query} onChangeText={setQuery} placeholder="Search projects…" placeholderTextColor={t.color.textMuted} style={s.searchInput} />
-            <Text style={s.searchKbd}>⌘ K</Text>
+            
           </View>
           <View style={s.navCol}>
             {NAV.map((n) => {
               const on = nav === n.key;
               return (
-                <Pressable key={n.key} onPress={() => setNav(n.key)} style={[s.navItem, on && s.navOn]} accessibilityRole="button" accessibilityLabel={n.label}>
-                  <Text style={[s.navGlyph, on && s.navGlyphOn]}>{n.glyph}</Text>
+                <Pressable key={n.key} onPress={() => setNav(n.key)} style={[s.navItem, on && s.navOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={n.label}>
+                  <Icon name={n.icon} size={16} color={on ? t.color.panel : t.color.textSecondary} />
                   <Text style={[s.navText, on && s.navTextOn]}>{n.label}</Text>
                 </Pressable>
               );
             })}
           </View>
           <View style={s.divider} />
-          <View style={s.wsLabelRow}><Text style={s.wsLabel}>Workspace</Text><Text style={s.workspacePlus}>＋</Text></View>
+          <View style={s.wsLabelRow}><Text style={s.wsLabel}>Workspace</Text></View>
           <View style={s.wsRow}>
             <View style={s.avatar}><Text style={s.avatarText}>U</Text></View>
             <Text style={s.wsName}>Unwritten Studio</Text>
-            <Text style={s.wsChevron}>⌄</Text>
+            <DesignIcon name="chevD" size={14} />
           </View>
           {projects.slice(0, 2).map((p) => (
             <Pressable key={p.id} onPress={() => onOpen(p.id)} style={s.wsProj}>
-              <Text style={s.wsDash}>▱</Text>
+              <DesignIcon name="frame" size={14} />
               <Text style={s.wsProjText} numberOfLines={1}>{p.name}</Text>
             </Pressable>
           ))}
           <View style={{ flex: 1 }} />
           <View style={s.divider} />
           <View style={s.profileRow}><View style={s.avatar}><Text style={s.avatarText}>U</Text></View><Text style={s.profileText}>Profile · Local workspace</Text></View>
-          <View style={s.helpRow}><Text style={s.helpGlyph}>?</Text><Text style={s.helpText}>Help and resources</Text></View>
+          <View style={s.helpRow}><DesignIcon name="help" size={14} /><Text style={s.helpText}>Help and resources</Text></View>
         </View>
       )}
       <View style={s.main}>
@@ -148,7 +149,7 @@ export function HomeScreen({ projects, onOpen, onCreate, onDuplicate, onDelete, 
               <Text style={s.importText}>Export JSON</Text>
             </Pressable>
             <Pressable onPress={onCreate} style={s.newBtn} accessibilityRole="button" accessibilityLabel="New project">
-              <Text style={s.newPlus}>＋</Text><Text style={s.newText}>New project</Text>
+              <Icon name="plus" size={14} color={t.color.panel} /><Text style={s.newText}>New project</Text>
             </Pressable>
           </View>
         </View>
@@ -169,7 +170,7 @@ export function HomeScreen({ projects, onOpen, onCreate, onDuplicate, onDelete, 
         <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
           <View style={s.toolbar}>
             <View style={s.mainSearch}>
-              <Text style={s.searchGlyph}>⌕</Text>
+              <DesignIcon name="search" size={14} />
               <TextInput value={query} onChangeText={setQuery} placeholder="Search projects" placeholderTextColor={t.color.textMuted} style={s.searchInput} accessibilityLabel="Search projects" />
             </View>
             <View style={{ flex: 1 }} />
@@ -200,8 +201,8 @@ export function HomeScreen({ projects, onOpen, onCreate, onDuplicate, onDelete, 
           )}
           {nav !== 'starred' && nav !== 'shared' && nav !== 'community' && shown.length > 0 && view === 'grid' && (
             <View style={s.grid}>
-              {shown.map((p, i) => (
-                <ProjectCard key={p.id} p={p} tint={THUMB_TINTS[i % THUMB_TINTS.length]} menuOpen={menuId === p.id} renaming={renaming === p.id} draft={draft} setDraft={setDraft} onOpen={() => onOpen(p.id)} onMenu={() => setMenuId(menuId === p.id ? null : p.id)} onRenameStart={() => startRename(p)} onRenameCommit={() => commitRename(p)} onDuplicate={() => { onDuplicate(p.id); setMenuId(null); }} onDelete={() => askDelete(p.id)} />
+              {shown.map((p) => (
+                <ProjectCard key={p.id} p={p} tint={t.color.stage} menuOpen={menuId === p.id} renaming={renaming === p.id} draft={draft} setDraft={setDraft} onOpen={() => onOpen(p.id)} onMenu={() => setMenuId(menuId === p.id ? null : p.id)} onRenameStart={() => startRename(p)} onRenameCommit={() => commitRename(p)} onDuplicate={() => { onDuplicate(p.id); setMenuId(null); }} onDelete={() => askDelete(p.id)} />
               ))}
             </View>
           )}
@@ -328,11 +329,11 @@ const s = StyleSheet.create({
   searchBoxNarrow: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 10, height: 36, minWidth: 180, flex: 1, backgroundColor: t.color.panel },
   searchInput: { flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
   searchKbd: { fontSize: 10, color: t.color.textMuted },
-  navCol: { marginTop: 24, gap: 10 },
-  navItem: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 4, borderWidth: 1, borderColor: t.color.divider, backgroundColor: t.color.panel },
-  navOn: { backgroundColor: '#262626', borderColor: '#262626' },
+  navCol: { marginTop: 24, gap: 2 },
+  navItem: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: t.layout.radiusButton },
+  navOn: { backgroundColor: t.color.primary },
   navText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
-  navTextOn: { color: '#FFFFFF', fontWeight: '500' },
+  navTextOn: { color: t.color.panel, fontWeight: '600' },
   divider: { height: 1, backgroundColor: t.color.divider, marginVertical: 16 },
   wsLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   wsLabel: { fontSize: 11, color: t.color.textSecondary, fontWeight: '500', letterSpacing: 0.6 },

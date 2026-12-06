@@ -1,5 +1,14 @@
 # Implementation Log
 
+## 2026-12-06 — Native local persistence foundation
+
+- Added SDK-58-compatible `expo-sqlite` and its config plugin.
+- Installed `expo-sqlite/localStorage/install` in the app entry point so
+  existing versioned project persistence uses SQLite on native and browser
+  `localStorage` on web.
+- Device save/reopen verification is still pending; Phase 6 remains in
+  progress until a native development build is exercised.
+
 ## 2026-12-04 — Session 2 (reverse-engineering directive)
 
 - **Work completed**: Phase-0 re-audit; Figma/Expo-SDK-58/FFmpeg research;
