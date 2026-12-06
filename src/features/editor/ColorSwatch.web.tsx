@@ -1,4 +1,4 @@
-import type { SwatchProps } from "./ColorSwatch";
+import type { SwatchProps } from "./ColorSwatch.types";
 export function ColorSwatch({
   value,
   label,

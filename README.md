@@ -4,8 +4,8 @@ Unwritten Studio is a local-first design and motion editor focused on desktop we
 
 ## Make your first animation
 
-1. Choose **New project**. The first frame is empty. The example project on the home screen is available to explore.
-2. In **Design**, open **Shape tools** and choose Rectangle, Ellipse or Line, or choose **Add Text**, then drag on the canvas to draw it. Select the layer and use the inspector to set its size and position. On a phone, the layer and inspector buttons are in the top toolbar.
+1. Choose **New project**. It starts with an empty Page 1. Choose **Frame** to draw a frame, or use **File → New frame**. The example project on the home screen is also available to explore.
+2. In **Design**, open **Shape tools** and choose Rectangle, Ellipse or Line, or choose **Add Text**, then drag on the canvas to draw it inside the frame. Select the layer and use the inspector to set its size and position. On a phone, the layer and inspector buttons are in the top toolbar.
 3. Choose **Motion**. In the inspector, edit the selected layer’s **Position X** value at the playhead. Move forward in the timeline and enter a different value. Press **Play** to see the movement.
 4. Use **Export** for the current frame. Web supports SVG, PNG, JPEG and animated GIF. The projects screen can export a JSON backup that can be imported later.
 
@@ -17,11 +17,50 @@ Hold **Space** to pan. Use **Ctrl/Cmd + wheel** to zoom around the pointer, **Sh
 
 ## Development
 
-The project uses Expo SDK 58, Expo Router, React Native and TypeScript.
+The application uses **React, TypeScript, React Router, and Vite**. React Native Web remains a compatibility layer for existing editor controls while browser UI is migrated incrementally. Expo is no longer required.
+
+Use Node.js 24 and npm:
 
 ```bash
 npm ci
-npx expo start --web --host lan --port 8081
+npm run dev
 ```
 
-The native app uses SQLite for project storage and the system file picker and share sheet for project transfer. Native runtime verification requires a development build. For current coverage and upcoming work, see the [QA report](./docs/QA_REPORT.md) and [roadmap](./docs/ROADMAP.md).
+Open `http://localhost:8081`. In Codespaces, open the forwarded port 8081. Vite updates the browser as source files change.
+
+| Command | Purpose |
+|---|---|
+| `npm run lint` | Check source conventions and hooks usage |
+| `npm run typecheck` | Check TypeScript types |
+| `npm run test:domain` | Check project documents, geometry, animation, and synchronization |
+| `npm run test:web` | Run browser regression checks |
+| `npm run test:preview` | Start a temporary preview and check the built bundle in Chromium |
+| `npm run build` | Generate production files in `dist/` |
+| `npm run preview` | Serve the production build locally |
+
+See [Web migration and deployment](./docs/WEB_MIGRATION.md) for browser-test setup, routing, and deployment details.
+
+## Web preview and deployment
+
+**GitHub Pages URL:** https://palcchi.github.io/unwrittenstudio/
+
+GitHub Actions validates, builds, and checks the production editor in Chromium before publishing changes on `main`. Pull requests and manual workflow runs perform the same checks without publishing. The repository's Pages source must be set to **GitHub Actions**.
+
+To preview the production output locally:
+
+```bash
+npm run build
+npm run preview
+```
+
+For an automated check of that build, run `npm run test:preview` instead of starting the preview server manually. Playwright's Chromium must be installed; see the migration guide for setup.
+
+The app uses hash URLs, such as `/unwrittenstudio/#/project/<id>/design`, so refreshing an editor route works on static hosting. A project URL identifies a project stored in that browser; it does not share the project with another person.
+
+## Project storage and support
+
+Projects are saved in the browser's localStorage. The existing project format and storage keys are preserved by the migration. Storage belongs to a browser origin: projects on localhost, a Codespaces preview, and GitHub Pages are separate. Export a JSON backup on the old address and import it on the new address to move a project.
+
+The supported delivery target is the web editor. This migration does not produce Android or iOS applications. SVG, PNG, JPEG, animated GIF, and project JSON export continue through the browser implementations.
+
+See the [architecture](./docs/ARCHITECTURE.md), [migration notes](./docs/WEB_MIGRATION.md), and [roadmap](./docs/ROADMAP.md). The [QA report](./docs/QA_REPORT.md) also contains historical checks from earlier versions.

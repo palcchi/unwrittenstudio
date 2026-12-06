@@ -1,41 +1,53 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# Working on Unwritten Studio
 
-## Expo has changed — do not trust your training data
+Unwritten Studio is a React and TypeScript design/motion editor for desktop web browsers. Vite serves and builds the application. React DOM mounts it, and React Router handles navigation through a hash router so project URLs work on GitHub Pages.
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+Some editor UI components still use React Native Web as a transition layer. The project no longer uses Expo, Expo Router, Metro, or a supported Android/iOS runtime. Preserve working editor behavior while moving UI components toward browser APIs; do not treat the remaining React Native-style components as a requirement to restore a native build.
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+## Check current documentation
+
+Before changing a framework or library API, inspect its installed version in `package.json` and `package-lock.json`, then check the matching official documentation. Do not assume APIs from another major version are compatible.
+
+- Vite: https://vite.dev/guide/
+- React: https://react.dev/
+- React Router: https://reactrouter.com/
+- React Native Web: https://necolas.github.io/react-native-web/docs/
+- GitHub Pages: https://docs.github.com/en/pages
+
+Use npm and preserve the lockfile. Install packages with npm; the former `expo install` and EAS instructions no longer apply. Check existing dependencies before adding another library that solves the same problem.
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
-
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+npm ci                   # install the locked dependencies
+npm run dev              # Vite development server on port 8081
+npm run lint             # lint
+npm run typecheck        # TypeScript validation
+npm run test:domain      # document, geometry, animation, and synchronization checks
+npm run test:web         # browser regression checks; see the migration guide
+npm run test:preview     # browser checks against a temporary production preview
+npm run build            # production files in dist/
+npm run preview          # preview the production build locally
 ```
 
-Run lint and typecheck before declaring any task done.
+Run lint and typecheck before declaring a task done. For changes to persistence, geometry, routing, or export, run the relevant existing domain/browser checks. Validate the production build when changing dependencies or build configuration. Report checks that could not run and why.
 
-## Navigation & Routing
+## Navigation and browser behavior
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+- `src/main.tsx` is the browser entry; `src/App.tsx` owns the providers and routes.
+- Page components live in `src/app/`. Shared components and domain logic belong outside that directory.
+- Use React Router for navigation and route parameters. Keep project, page, frame, and composition identifiers stable across navigation and reloads.
+- Keep route query parameters inside the hash URL. GitHub Pages serves the application beneath `/unwrittenstudio/`; assets must respect Vite's configured base path.
+- Prefer semantic browser controls and accessible keyboard/pointer behavior for new browser UI. Preserve responsive layouts and existing shortcuts.
 
-## Building with EAS
+## Data and rendering
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+- Preserve the versioned project document format, stable layer IDs, Design-to-Motion links, and browser persistence keys unless a documented data migration is part of the task.
+- Keep document state separate from transient selection, viewport, playhead, and playback state.
+- Keep animation evaluation and document operations independent of UI/framework dependencies.
+- Preserve the existing localStorage failure handling and project JSON backup/import path. Changing the host or browser origin does not move stored projects automatically.
+- Keep rendering and export behavior consistent. Do not claim new media formats, native builds, cloud synchronization, or a new rendering engine unless they are implemented and verified.
 
-## Rules
+## Delivery
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+GitHub Actions validates pull requests and builds/deploys `dist/` on pushes to `main`. Only the deployment job receives Pages and OIDC write permissions. Do not commit generated `dist/` output or credentials. See `docs/WEB_MIGRATION.md` for the hosting setup and migration boundaries.

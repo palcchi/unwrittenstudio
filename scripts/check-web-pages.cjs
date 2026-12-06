@@ -1,12 +1,15 @@
-// Requires an external Playwright runtime; no app dependency is added.
+// Use the installed Playwright runtime, with optional host runtime overrides.
 const { chromium } = require(
-  process.env.PLAYWRIGHT_MODULE || "playwright-core",
+  process.env.PLAYWRIGHT_MODULE || "playwright",
 );
 const path = require("node:path");
 const fs = require("node:fs");
 const artifacts = path.join(require("node:os").tmpdir(), "unwritten-pages-qa");
 fs.mkdirSync(artifacts, { recursive: true });
 const assert = require("node:assert/strict");
+// HashRouter keeps both the editor path and its query inside the fragment.
+const appRoute = (url) =>
+  new URL(new URL(url).hash.slice(1) || "/", "https://routes.invalid");
 (async () => {
   const b = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
@@ -41,9 +44,15 @@ const assert = require("node:assert/strict");
   };
   try {
     await p.goto(process.env.URL || "http://localhost:8081");
+    const hostingPath = new URL(p.url()).pathname;
     await f("New project").click();
     await f("Design canvas").waitFor();
     assert.equal((await saved()).design.layers.length, 0);
+    assert.equal(
+      appRoute(p.url()).pathname,
+      `/project/${(await saved()).id}/design`,
+    );
+    assert.equal(new URL(p.url()).pathname, hostingPath);
     await draw("f", 80, 100, 300, 220);
     await draw("f", 460, 100, 300, 220);
     let project = await saved();
@@ -135,19 +144,25 @@ const assert = require("node:assert/strict");
     await f("Select layer Frame 1").click();
     await f("Open in Motion").click();
     await f("Back to Design").waitFor();
-    assert.ok(p.url().includes("/motion"));
+    assert.equal(appRoute(p.url()).pathname, `/project/${project.id}/motion`);
+    assert.equal(appRoute(p.url()).searchParams.get("frame"), frames[0].id);
+    const motionUrl = p.url();
+    await p.reload();
+    await f("Back to Design").waitFor();
+    assert.equal(p.url(), motionUrl);
+    assert.equal(new URL(p.url()).pathname, hostingPath);
     await f("Back to Design").click();
     await f("Frame 2 canvas").waitFor();
     assert.equal((await saved()).compositions.length, 1);
     assert.equal((await saved()).compositions[0].sourceFrameId, frames[0].id);
     await f("Open page Motion studies").click();
     await p.waitForURL(
-      (url) => url.searchParams.get("page") === project.design.pages[1].id,
+      (url) => appRoute(url).searchParams.get("page") === project.design.pages[1].id,
     );
     await p.reload();
     await f("Open page Motion studies").waitFor();
     assert.equal(await f("Frame 1 canvas").count(), 0);
-    console.log("selected frame enters Motion and active page survives reload");
+    console.log("hash routes preserve frame, project and active page on editor reloads");
     await f("Design canvas").click({ position: { x: 2, y: 2 } });
     await f("Canvas color hex").fill("#ececf2");
     await f("Canvas color hex").blur();
@@ -214,6 +229,15 @@ const assert = require("node:assert/strict");
     console.log(
       "page-specific color history, undo page creation, paste across pages, inherited visibility/locking, resize and numeric input safety",
     );
+
+    const missingProjectUrl = new URL(p.url());
+    missingProjectUrl.hash = "/project/not-in-storage/design?frame=missing";
+    await p.goto(missingProjectUrl.href);
+    await f("New project").waitFor();
+    await p.waitForURL((url) => appRoute(url).pathname === "/");
+    assert.equal(new URL(p.url()).pathname, hostingPath);
+    assert.equal((await saved()).id, project.id);
+    console.log("missing project returns home without changing saved data or hosting path");
 
     assert.deepEqual(errors, []);
     console.log("No browser errors");
