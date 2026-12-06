@@ -1,3 +1,4 @@
+import { downloadRaster } from '../export/raster';
 import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../../theme/typography';
@@ -5,7 +6,7 @@ import { createId, createLayer, FRAME_PRESETS, framesOf, type DesignDocument, ty
 import { tokens as t } from '../../theme/tokens';
 import { DesignIcon as Icon } from '../../theme/figmaAssets';
 import type { IconName } from '../../theme/icons';
-import { designFrameToSvg, EXPORT_SUPPORT } from '../../domain/export/svg';
+import { designFrameToSvg } from '../../domain/export/svg';
 import { downloadTextFile, safeFilename } from '../export/download';
 
 type Props = { doc: DesignDocument; projectName: string; onChange: (d: DesignDocument) => void; onBack: () => void; onMotion: () => void };
@@ -77,6 +78,8 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [tab, setTab] = useState<InspectorTab>('design');
   const [tool, setTool] = useState<'move' | LayerKind | 'hand'>('move');
+  const [format, setFormat] = useState<'svg' | 'png' | 'jpeg'>('svg');
+  const [exportScale, setExportScale] = useState(1);
   const [exportNote, setExportNote] = useState<string | null>(null);
   const [layerQuery, setLayerQuery] = useState('');
   const [showLayers, setShowLayers] = useState(false);
@@ -173,12 +176,22 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
     update(selected.id, patch);
   };
   const fitToScreen = () => { setZoom(frame ? 672 / frame.width : 0.35); setPan({ x: 0, y: 0 }); };
-  const exportSvg = () => {
+  const exportSvg = async () => {
     if (!frame) return;
     const svg = designFrameToSvg(docRef.current, frame.id);
-    if (!svg) { setExportNote('Nothing to export yet. Add a frame first.'); return; }
-    const result = downloadTextFile(`${safeFilename(frame.name)}.svg`, svg);
-    setExportNote(result === 'downloaded' ? `Exported “${frame.name}” as SVG (${svg.length} bytes). ${EXPORT_SUPPORT.svg.note}` : `SVG generated (${svg.length} bytes) but file download is not available on this platform yet. PNG/JPEG: ${EXPORT_SUPPORT.png.note}`);
+    if (!svg) return;
+    const filename = safeFilename(frame.name);
+    try {
+      if (format === 'svg') {
+        const result = downloadTextFile(filename + '.svg', svg);
+        setExportNote(result === 'downloaded' ? 'SVG download started.' : 'File downloads are available in the web editor.');
+      } else {
+        const size = await downloadRaster(svg, filename, format, exportScale);
+        setExportNote(format.toUpperCase() + ' download started · ' + size);
+      }
+    } catch (error) {
+      setExportNote(error instanceof Error ? error.message : 'Could not export the frame.');
+    }
   };
   const fitScale = frame ? 672 / frame.width : 0.35;
   const cw = frame ? Math.min(672, frame.width * zoom) : 600;
@@ -248,7 +261,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
         <Pressable onPress={redo} disabled={future.length === 0} style={s.iconBtn} accessibilityLabel="Redo"><Text style={[s.iconGlyph, future.length === 0 && s.dim]}>↪</Text></Pressable>
         <Pressable onPress={fitToScreen} style={s.headBtn} accessibilityLabel="Fit to screen"><Text style={s.headBtnText}>{pct}%</Text></Pressable>
         <Pressable onPress={onMotion} style={s.headBtn} accessibilityRole="button" accessibilityLabel="Open in Motion"><Text style={s.headBtnText}>Open in Motion</Text></Pressable>
-        <Pressable onPress={exportSvg} style={s.exportHead} accessibilityRole="button" accessibilityLabel="Export frame as SVG"><Text style={s.exportHeadText}>Export</Text></Pressable>
+        <Pressable onPress={exportSvg} style={s.exportHead} accessibilityRole="button" accessibilityLabel={`Export frame as ${format.toUpperCase()}`}><Text style={s.exportHeadText}>Export</Text></Pressable>
       </View>
       <View style={s.menuRow}>
         {['File', 'Edit', 'View', 'Object', 'Text', 'Arrange', 'Resources', 'Help'].map((m) => <Text key={m} style={s.menuItem}>{m}</Text>)}
@@ -481,8 +494,11 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion }
               </View>
               <Pressable onPress={remove} style={s.delete}><Text style={s.deleteText}>Delete layer{selectedIds.length > 1 ? `s (${selectedIds.length})` : ''}</Text></Pressable>
               <View style={s.groupHead}><Text style={s.groupTitle}>Export</Text></View>
-              <Pressable onPress={exportSvg} style={s.exportBtn} accessibilityRole="button" accessibilityLabel="Export frame as SVG"><Text style={s.exportText}>Export frame as SVG</Text></Pressable>
-              <Text style={s.muted}>SVG exports the current frame exactly as drawn. PNG/JPEG/GIF/MP4 are not generated in this build — see Export notes after exporting.</Text>
+              {typeof document !== 'undefined' && <View style={{ flexDirection: 'row', gap: 4, marginVertical: 6 }}>
+                {(['svg', 'png', 'jpeg'] as const).map(option => <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: option === format }} onPress={() => setFormat(option)} style={[s.small, option === format && { backgroundColor: t.color.selected }]}><Text style={s.smallText}>{option.toUpperCase()}</Text></Pressable>)}
+                {format !== 'svg' && <Pressable accessibilityRole="button" accessibilityLabel="Change export scale" style={s.small} onPress={() => setExportScale(exportScale === 1 ? 2 : 1)}><Text style={s.smallText}>{exportScale}×</Text></Pressable>}
+              </View>}
+              <Pressable onPress={exportSvg} style={s.exportBtn} accessibilityRole="button" accessibilityLabel={`Export frame as ${format.toUpperCase()}`}><Text style={s.exportText}>Export frame as {format.toUpperCase()}</Text></Pressable>
               {exportNote && <Text style={s.shareNote}>{exportNote}</Text>}
               <Text style={s.inspectorFoot}>INSPECTOR · Ctrl/⌘ Z undo · Del delete · Ctrl/⌘ D duplicate · arrows nudge</Text>
             </ScrollView>

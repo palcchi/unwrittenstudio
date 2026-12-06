@@ -107,7 +107,7 @@ export function HomeScreen({ projects, onOpen, onCreate, onDuplicate, onDelete, 
               const on = nav === n.key;
               return (
                 <Pressable key={n.key} onPress={() => setNav(n.key)} style={[s.navItem, on && s.navOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={n.label}>
-                  <Icon name={n.icon} size={16} color={on ? t.color.text : t.color.textSecondary} />
+                  <Icon name={n.icon} size={16} color={on ? t.color.panel : t.color.textSecondary} />
                   <Text style={[s.navText, on && s.navTextOn]}>{n.label}</Text>
                 </Pressable>
               );
@@ -331,9 +331,9 @@ const s = StyleSheet.create({
   searchKbd: { fontSize: 10, color: t.color.textMuted },
   navCol: { marginTop: 24, gap: 2 },
   navItem: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: t.layout.radiusButton },
-  navOn: { backgroundColor: t.color.selected },
+  navOn: { backgroundColor: t.color.primary },
   navText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
-  navTextOn: { color: t.color.text, fontWeight: '600' },
+  navTextOn: { color: t.color.panel, fontWeight: '600' },
   divider: { height: 1, backgroundColor: t.color.divider, marginVertical: 16 },
   wsLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   wsLabel: { fontSize: 11, color: t.color.textSecondary, fontWeight: '500', letterSpacing: 0.6 },

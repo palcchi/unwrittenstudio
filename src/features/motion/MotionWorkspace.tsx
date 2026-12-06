@@ -1,3 +1,4 @@
+import { downloadRaster } from '../export/raster';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../../theme/typography';
@@ -9,7 +10,7 @@ import { ANIMATABLE, BEZIER_PRESETS, deleteKeyframe, findKeyframe, findProp, is3
 import { ensureComposition, frameSummaries, isOrphanComposition, orphanCompositions, syncProject, type Project } from '../../domain/project/project';
 import { MOTION_HISTORY_LIMIT, isSameProject, takeFuture, takePast } from '../../domain/commands/motionHistory';
 import { formatTimecode, frameToSeconds, secondsToFrame, snapTimeToFrame } from '../../domain/timeline/time';
-import { compositionFrameToSvg, EXPORT_SUPPORT } from '../../domain/export/svg';
+import { compositionFrameToSvg } from '../../domain/export/svg';
 import { downloadTextFile, safeFilename } from '../export/download';
 import { createId, type DesignLayer } from '../../domain/design/document';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
@@ -44,6 +45,8 @@ export function MotionWorkspace({ project, onChange, onBack, onDesign }: Props) 
   const [previewZoom, setPreviewZoom] = useState(1);
   const [showInspector, setShowInspector] = useState(false);
   const [showBrowser, setShowBrowser] = useState(false);
+  const [format, setFormat] = useState<'svg' | 'png' | 'jpeg'>('svg');
+  const [exportScale, setExportScale] = useState(1);
   const [exportNote, setExportNote] = useState<string | null>(null);
   const [compNameEdit, setCompNameEdit] = useState<string | null>(null);
   const [layerQuery, setLayerQuery] = useState('');
@@ -182,11 +185,22 @@ export function MotionWorkspace({ project, onChange, onBack, onDesign }: Props) 
     // Keep the Design frame name in step so the next sync does not revert it.
     commit({ ...proj, compositions: proj.compositions.map((c) => (c.id === comp.id ? { ...c, name: trimmed } : c)), design: { ...proj.design, layers: proj.design.layers.map((l) => (l.id === comp.sourceFrameId ? { ...l, name: trimmed } : l)) } });
   };
-  const exportFrameSvg = () => {
+  const exportFrameSvg = async () => {
     if (!comp) return;
     const svg = compositionFrameToSvg(proj, comp, time);
-    const result = downloadTextFile(`${safeFilename(comp.name)}-${Math.round(time * 1000)}ms.svg`, svg);
-    setExportNote(result === 'downloaded' ? `Exported the frame at ${fmtClock(time, comp.frameRate)} as SVG (${svg.length} bytes), evaluated with the preview evaluator. ${EXPORT_SUPPORT.svg.note}` : `SVG generated at ${fmtClock(time, comp.frameRate)} (${svg.length} bytes) but download is unavailable on this platform. MP4/GIF: ${EXPORT_SUPPORT.mp4.note}`);
+    if (!svg) return;
+    const filename = safeFilename(comp.name) + "-" + Math.round(time * 1000) + "ms";
+    try {
+      if (format === 'svg') {
+        const result = downloadTextFile(filename + '.svg', svg);
+        setExportNote(result === 'downloaded' ? 'SVG download started.' : 'File downloads are available in the web editor.');
+      } else {
+        const size = await downloadRaster(svg, filename, format, exportScale);
+        setExportNote(format.toUpperCase() + ' download started · ' + size);
+      }
+    } catch (error) {
+      setExportNote(error instanceof Error ? error.message : 'Could not export the frame.');
+    }
   };
   const openFrame = (frameId: string) => { const next = ensureComposition(proj, frameId); commit(next); const c = next.compositions.find((x) => x.sourceFrameId === frameId); if (c) { setActiveCompId(c.id); setTime(0); } };
   const openOrphan = (id: string) => { setActiveCompId(id); setTime(0); };
@@ -236,7 +250,7 @@ export function MotionWorkspace({ project, onChange, onBack, onDesign }: Props) 
         <Pressable onPress={redo} disabled={!canRedo} style={s.iconBtn} accessibilityLabel="Redo motion edit"><Text style={[s.iconGlyph, !canRedo && s.dim]}>↪</Text></Pressable>
         <Pressable onPress={onDesign} style={s.headBtn} accessibilityRole="button" accessibilityLabel="Back to Design"><Text style={s.headBtnText}>Design</Text></Pressable>
         <Pressable onPress={() => setPlaying((v) => !v)} style={s.headBtn} accessibilityLabel={playing ? 'Pause preview' : 'Play preview'}><Text style={s.headBtnText}>{playing ? 'Pause' : 'Preview'}</Text></Pressable>
-        <Pressable onPress={exportFrameSvg} style={s.exportHead} accessibilityRole="button" accessibilityLabel="Export composition frame as SVG"><Text style={s.exportHeadText}>Export</Text></Pressable>
+        <Pressable onPress={exportFrameSvg} style={s.exportHead} accessibilityRole="button" accessibilityLabel={`Export frame as ${format.toUpperCase()}`}><Text style={s.exportHeadText}>Export</Text></Pressable>
       </View>
       <View style={s.menuRow}>
         {['File', 'Edit', 'View', 'Composition', 'Layer', 'Animation', 'Effects', 'Render', 'Help'].map((m) => <Text key={m} style={s.menuItem}>{m}</Text>)}
@@ -551,7 +565,11 @@ export function MotionWorkspace({ project, onChange, onBack, onDesign }: Props) 
             </View>
           )}
           <Text style={s.groupTitle}>Export</Text>
-          <Pressable onPress={exportFrameSvg} style={s.exportBtn} accessibilityRole="button" accessibilityLabel="Export composition frame as SVG"><Text style={s.exportText}>Export frame as SVG</Text></Pressable>
+          {typeof document !== 'undefined' && <View style={{ flexDirection: 'row', gap: 4, marginVertical: 6 }}>
+                {(['svg', 'png', 'jpeg'] as const).map(option => <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: option === format }} onPress={() => setFormat(option)} style={[s.small, option === format && { backgroundColor: t.color.selected }]}><Text style={s.smallText}>{option.toUpperCase()}</Text></Pressable>)}
+                {format !== 'svg' && <Pressable accessibilityRole="button" accessibilityLabel="Change export scale" style={s.small} onPress={() => setExportScale(exportScale === 1 ? 2 : 1)}><Text style={s.smallText}>{exportScale}×</Text></Pressable>}
+              </View>}
+              <Pressable onPress={exportFrameSvg} style={s.exportBtn} accessibilityRole="button" accessibilityLabel={`Export frame as ${format.toUpperCase()}`}><Text style={s.exportText}>Export frame as {format.toUpperCase()}</Text></Pressable>
           <Text style={s.note}>Exports the composition at the playhead with the preview evaluator. MP4/GIF are not generated in this build.</Text>
           {exportNote && <Text style={s.note}>{exportNote}</Text>}
           </>
