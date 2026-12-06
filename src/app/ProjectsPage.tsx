@@ -1,13 +1,14 @@
-import { router } from 'expo-router';
+import { useNavigate } from 'react-router-dom';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { useProjects } from '../features/projects/ProjectStore';
 import { sanitizeProjects } from '../storage/persistence';
 import { createId } from '../domain/design/document';
 import { createProject, type Project } from '../domain/project/project';
 
-export default function Projects() {
+export function ProjectsPage() {
+  const navigate = useNavigate();
   const { projects, setProjects } = useProjects();
-  const open = (id: string) => router.push({ pathname: '/project/[id]/design', params: { id } });
+  const open = (id: string) => navigate(`/project/${encodeURIComponent(id)}/design`);
   const create = () => {
     const project = createProject();
     setProjects(previous => [project, ...previous]);

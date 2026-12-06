@@ -147,7 +147,7 @@ export function DesignSidebar(props: SidebarProps) {
         border: `1px solid ${t.color.divider}`,
         borderRadius: t.layout.radiusCard,
         background: t.color.panel,
-        font: "12px Inter_400Regular, sans-serif",
+        font: "12px Inter, sans-serif",
         color: "#262626",
       }}
     >
@@ -569,6 +569,7 @@ const row: CSSProperties = {
 const sectionTitle: CSSProperties = {
   padding: "8px 12px",
   minHeight: 20,
-  fontFamily: "Inter_600SemiBold, sans-serif",
+  fontFamily: "Inter, sans-serif",
+  fontWeight: 600,
   fontSize: 11,
 };

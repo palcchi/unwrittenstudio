@@ -16,7 +16,7 @@ const root = require("node:path").resolve(__dirname, "../src");
 const { createProject, syncProject } = require(
   root + "/domain/project/project.ts",
 );
-const { normalizePages, pageLayers, sourceFrame } = require(
+const { normalizePages, pageLayers } = require(
   root + "/domain/design/pages.ts",
 );
 const { createLayer } = require(root + "/domain/design/document.ts");

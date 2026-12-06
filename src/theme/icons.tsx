@@ -1,4 +1,3 @@
-import Svg, { Path } from 'react-native-svg';
 import { tokens as t } from './tokens';
 
 const paths = {
@@ -49,7 +48,7 @@ const paths = {
 export type IconName = keyof typeof paths;
 export type IconProps = { name: IconName; size?: number; color?: string };
 export function Icon({ name, size = 16, color = t.color.textSecondary }: IconProps) {
-  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden={true}>
-    <Path d={paths[name]} stroke={color} strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round" />
-  </Svg>;
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden={true} focusable="false">
+    <path d={paths[name]} stroke={color} strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
 }

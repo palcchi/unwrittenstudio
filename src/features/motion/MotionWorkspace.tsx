@@ -16,7 +16,6 @@ import { MOTION_HISTORY_LIMIT, isSameProject, takeFuture, takePast } from '../..
 import { formatTimecode, frameToSeconds, secondsToFrame, snapTimeToFrame } from '../../domain/timeline/time';
 import { compositionFrameToSvg } from '../../domain/export/svg';
 import { createId, type DesignLayer } from '../../domain/design/document';
-import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
 type Props = { project: Project; durable: boolean; onChange: (p: Project) => void; onBack: () => void; initialFrame?: string; onFrameChange: (frame: string) => void; onDesign: (frame?: string) => void };
 const fmtClock = (seconds: number, fps = 30) => formatTimecode(seconds, fps);
@@ -673,18 +672,18 @@ function ValueGraph({ layer, prop, sources, duration, time }: { layer: MotionLay
   const maxV = Math.max(...keyframes.map((k) => k.value));
   return (
     <View style={s.graph} accessibilityLabel={`Value graph for ${prop}`}>
-      <Svg width={W} height={H}>
-        {[0.25, 0.5, 0.75].map((f) => <Line key={f} x1={PAD + f * (W - PAD * 2)} y1={PAD} x2={PAD + f * (W - PAD * 2)} y2={H - PAD} stroke="#E5E5E5" strokeWidth={1} />)}
-        <Line x1={PAD} y1={H / 2} x2={W - PAD} y2={H / 2} stroke="#E5E5E5" strokeWidth={1} />
-        <Polyline points={points} fill="none" stroke="#171717" strokeWidth={2} />
+      <svg width={W} height={H}>
+        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={PAD + f * (W - PAD * 2)} y1={PAD} x2={PAD + f * (W - PAD * 2)} y2={H - PAD} stroke="#E5E5E5" strokeWidth={1} />)}
+        <line x1={PAD} y1={H / 2} x2={W - PAD} y2={H / 2} stroke="#E5E5E5" strokeWidth={1} />
+        <polyline points={points} fill="none" stroke="#171717" strokeWidth={2} />
         {keyframes.map((k) => {
           const span = Math.max(1e-6, maxV - minV);
           const cx = PAD + (k.time / Math.max(0.001, duration)) * (W - PAD * 2);
           const cy = H - PAD - ((k.value - minV) / span) * (H - PAD * 2);
-          return <Circle key={k.id} cx={cx} cy={cy} r={3.5} fill="#171717" />;
+          return <circle key={k.id} cx={cx} cy={cy} r={3.5} fill="#171717" />;
         })}
-        <Line x1={PAD + (time / Math.max(0.001, duration)) * (W - PAD * 2)} y1={PAD} x2={PAD + (time / Math.max(0.001, duration)) * (W - PAD * 2)} y2={H - PAD} stroke="#B91C1C" strokeWidth={1} />
-      </Svg>
+        <line x1={PAD + (time / Math.max(0.001, duration)) * (W - PAD * 2)} y1={PAD} x2={PAD + (time / Math.max(0.001, duration)) * (W - PAD * 2)} y2={H - PAD} stroke="#B91C1C" strokeWidth={1} />
+      </svg>
       <Text style={s.muted}>{prop} · {keyframes.length} keyframes · red line = playhead</Text>
     </View>
   );

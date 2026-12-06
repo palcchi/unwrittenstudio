@@ -1,5 +1,17 @@
 # Architecture
 
+## Current web runtime — React and Vite
+
+The active delivery target is a desktop browser application built with React, TypeScript, and Vite. `index.html` loads `src/main.tsx`, which mounts React DOM. `src/App.tsx` provides the project store and React Router's `HashRouter`. `ProjectsPage`, `DesignPage`, and `MotionPage` in `src/app/` render the existing workspaces.
+
+Routes are `/`, `/project/:id/design`, and `/project/:id/motion` inside the URL hash. Page and source-frame selections are query parameters inside that hash; Motion resolves its composition from the source frame. This lets a project route reload on GitHub Pages without server-side rewrites. Vite's base path controls asset URLs separately from application routes; the Pages deployment builds with `/unwrittenstudio/`.
+
+Expo, Expo Router, Metro, native SQLite setup, and native file-transfer adapters are removed from the active application. Inter is loaded as a browser font. Existing React Native-style UI components render through React Native Web while DOM canvas, menus, pointer handling, and export continue to use their browser implementations. This migration changes the application shell and build system; it does not replace the rendering engine or complete a React Native Web UI rewrite.
+
+Browser localStorage remains the persistence backend with the same versioned envelopes and keys. JSON import/export is the transfer path between browser origins. Localhost, Codespaces, and GitHub Pages do not share browser storage. Project URLs refer to local project IDs, not remotely shared project records.
+
+GitHub Actions runs validation, builds `dist/`, and checks that production bundle in Chromium for pull requests and manual runs. Pushes to `main` also publish that output with the Pages deployment actions after the checks pass. Only the deploy job has Pages/OIDC write permissions. See [WEB_MIGRATION.md](./WEB_MIGRATION.md) for the command and deployment contract.
+
 ## Pages and world coordinates — current web model
 
 A DesignDocument owns `pages: DesignPage[]` and an ordered layer tree. Root layers have `pageId`; descendants inherit the root's page through `parentId`. A page owns its workspace background. Frames are ordinary container layers on that page. Several frames and free objects render together. New projects start with an empty Page 1 and no composition.
@@ -8,19 +20,11 @@ A DesignDocument owns `pages: DesignPage[]` and an ordered layer tree. Root laye
 
 Older v2 envelopes missing Pages are normalized once. Every legacy root receives Page 1 membership. Overlapping root frames are spaced horizontally; child coordinates and animation tracks are unchanged. Before overwriting an existing legacy envelope, persistence saves the exact original value to `unwritten.projects.v2.before-pages`. If that backup cannot be saved, the original stored envelope is retained and the editor reports Session only. The optional page-less input is still accepted for project imports. Backward compatibility is handled within the existing v2 envelope.
 
-Compositions remain linked by sourceFrameId/sourceLayerId. Page and frame world placement have no effect on composition-local animation or frame export. The domain regression script checks unchanged SVG, animation tracks and synchronization after migration/frame movement. No dependency or rendering engine was replaced.
-
-## Current Expo use in the web editor
-
-The repository still enters through `expo-router/entry`. Routes under `src/app` handle project URLs, navigation and reloads. `_layout.tsx` loads Inter through `expo-font`. Expo CLI and Metro serve and export the web application. The browser canvas and menu popovers use React DOM directly within that shell.
-
-The SQLite localStorage installer skips installation on web. Browser project data uses browser localStorage. Native file-picker/share modules resolve from `.native.ts` adapters and are separate from browser file handling.
-
-This menu/toolbar pass retains Expo. Replacing it for a web-only stack would require a coordinated entry, routing, font and build migration. No runtime dependency was added for the menus. `@types/react-dom` was installed through `expo install --dev` to type the React DOM portal API. It has no native configuration or runtime effect.
+Compositions remain linked by sourceFrameId/sourceLayerId. Page and frame world placement have no effect on composition-local animation or frame export. The domain regression script checks unchanged SVG, animation tracks and synchronization after document migration/frame movement. The page/document migration is independent of the Vite application-shell migration.
 
 ## Web canvas
 
-`DesignCanvas.web.tsx` handles browser pointer capture, selection, drawing, drag, resize, viewport pan/zoom and inline text editing. Document mutations still flow through DesignWorkspace into the existing project store. The browser viewport and gestures are temporary state. Geometry, text and frame links remain persistent document data. A gesture contributes one undo snapshot. Native imports resolve the fallback adapter in `DesignCanvas.tsx`.
+`DesignCanvas.web.tsx` handles browser pointer capture, selection, drawing, drag, resize, viewport pan/zoom and inline text editing. Document mutations still flow through DesignWorkspace into the existing project store. The browser viewport and gestures are temporary state. Geometry, text and frame links remain persistent document data. A gesture contributes one undo snapshot. Remaining fallback components are transition code, not a supported native runtime.
 
 The active delivery target is the web editor. The notes below include earlier architectural decisions and their historical context.
 
@@ -57,7 +61,9 @@ propagate, new source layers gain empty Motion layers, deleted sources flip
 `orphaned` with keyframes intact, restored IDs relink. Composition rename
 writes through to the frame so sync cannot revert it.
 
-## Dependency decisions (directive §6 checklist, Expo SDK 58)
+## Historical dependency decisions — Expo SDK 58, 2026-12-04
+
+This section preserves earlier decisions for context. Its Expo installation rules, deferred routing work, and native delivery plans are superseded by the current web runtime above. It is not the current dependency or build guide.
 
 Checked against `https://docs.expo.dev/versions/v58.0.0/` and package sources
 on 2026-12-04. Rule applied: `npx expo install` only, Android+iOS support,
@@ -72,7 +78,9 @@ native-config impact, conflict check.
 | expo-sqlite / expo-file-system | Yes | **Blocked here** (same dev-build reason). Web localStorage envelope is the interim store; SQLite adopts the same v2 JSON payload. |
 | FFmpeg (`ffmpeg-kit-react-native`) | **No** | **Rejected.** Project retired Jan 2025; binaries removed from Maven/GitHub (404). Installing would ship a broken native dependency. Phase-6 path: frame-sequence encoding (`expo-video-encoder`-class, AVFoundation/MediaCodec) behind `src/domain/export`, evaluated when a dev build exists. |
 
-## Performance notes
+## Historical performance notes
+
+The renderer direction below records the earlier mobile-oriented plan. A new renderer is not part of the Vite migration.
 
 Bounded histories (40/50), evaluator is allocation-light and pure, timeline
 uses fixed px-per-second geometry, value graph samples 28 points memoized per
