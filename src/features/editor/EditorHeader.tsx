@@ -4,7 +4,7 @@ import { tokens as t } from '../../theme/tokens';
 import { EditorButton } from './EditorControls';
 import { MenuButton } from './MenuButton';
 import type { MenuItem } from './Menu.types';
-import type { IconName } from '../../theme/icons';
+import { Icon, type IconName } from '../../theme/icons';
 
 type Action = { icon: IconName; label: string; press: () => void; disabled?: boolean; active?: boolean };
 type Props = { project: string; status: string; onHome: () => void; actions: Action[]; menus?: { label: string; items: MenuItem[] }[] };
@@ -16,7 +16,7 @@ export function EditorHeader({ project, status, onHome, actions, menus }: Props)
   const exportAction = actions.find(action => action.icon === 'export');
   const renderAction = (action: Action) => (
     <EditorButton key={action.label} icon={action.icon} label={action.label}
-      touch={compact} iconOnly={compact || action.icon !== 'export'} primary={action.icon === 'export'}
+      touch={compact} iconOnly primary={action.icon === 'export'}
       onPress={action.press} disabled={action.disabled} selected={action.active} />
   );
 
@@ -26,7 +26,9 @@ export function EditorHeader({ project, status, onHome, actions, menus }: Props)
         <EditorButton icon="chevL" label="Back to projects" iconOnly touch={compact} onPress={onHome} />
         <View style={s.name}>
           <Text numberOfLines={1} style={s.title}>{project}</Text>
-          <Text numberOfLines={1} style={s.status}>{status}</Text>
+          <span className="editor-save-status" role="status" aria-label={status} title={status}>
+            <Icon name={status === 'Saved on device' ? 'checkCircle' : 'clock'} size={14} color="currentColor" />
+          </span>
         </View>
         {compact && menus && (
           <MenuButton label="Editor menu" icon="dots" compact touch items={menus.flatMap(menu =>
@@ -48,14 +50,13 @@ export function EditorHeader({ project, status, onHome, actions, menus }: Props)
 }
 
 const s = StyleSheet.create({
-  root: { paddingHorizontal: 12, paddingVertical: 5, backgroundColor: t.color.panel, borderBottomWidth: 1,
-    borderColor: t.color.divider, alignItems: 'center', flexDirection: 'row', minHeight: 52 },
+  root: { paddingHorizontal: 12, paddingVertical: 7, backgroundColor: t.color.panel, borderBottomWidth: 1,
+    borderColor: t.color.divider, alignItems: 'center', flexDirection: 'row', minHeight: 48, gap: 12 },
   compact: { paddingHorizontal: 8, paddingVertical: 4, gap: 6 },
   stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
-  identity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, minWidth: 0 },
-  name: { flex: 1, minWidth: 0, gap: 3 },
-  title: { fontSize: 13, fontWeight: '600', color: t.color.text },
-  status: { fontSize: 11, color: t.color.textMuted },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  menuBar: { flexDirection: 'row', marginRight: 12 },
+  identity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, minWidth: 0 },
+  name: { flex: 1, minWidth: 0, gap: 4, flexDirection: 'row', alignItems: 'center' },
+  title: { fontSize: 12, fontWeight: '600', color: t.color.text, flexShrink: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  menuBar: { flexDirection: 'row', gap: 2 },
 });

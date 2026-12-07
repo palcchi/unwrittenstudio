@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../../theme/typography';
 import { tokens as t } from '../../theme/tokens';
 import { safeFilename } from './download';
 import { deliverFile } from './files';
 import { formatTimecode } from '../../domain/timeline/time';
+import { EditorButton } from '../editor/EditorControls';
+import { Icon } from '../../theme/icons';
 
 type Props = { name: string; width: number; height: number; frame: (time: number) => string;
   duration?: number; frameRate?: number; time?: number; close: () => void };
@@ -36,27 +38,49 @@ export function ExportDialog({ name, width, height, frame, duration = 0, frameRa
   const formats = Platform.OS === 'web' ? ['svg','png','jpeg'] as const : ['svg'] as const;
   const gifScale = Math.min(1, 640 / Math.max(width, height));
   return <Modal transparent animationType="fade" onRequestClose={cancel}><View style={s.backdrop}><View style={s.sheet}>
-    <Text style={s.title}>Export {name}</Text>
-    <Text style={s.section}>Still image</Text>
-    <Text style={s.note}>{width} × {height}{duration > 0 ? ` · Playhead ${formatTimecode(time, frameRate)}` : ' · Selected frame'}</Text>
-    {formats.map(format => <Pressable key={format} accessibilityRole="button" disabled={percent !== null} onPress={() => save(format)} style={s.button}>
-      <Text>{format.toUpperCase()}</Text></Pressable>)}
-    {duration > 0 && Platform.OS === 'web' && <>
+    <View style={s.header}>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}><Text style={s.title}>Export</Text><Text numberOfLines={1} style={s.note}>{name}</Text></View>
+      <EditorButton label={percent !== null ? 'Cancel export' : 'Close export'} icon="x" iconOnly onPress={cancel} />
+    </View>
+    <View style={s.sectionBody}>
+      <View style={s.sectionHeading}><Text style={s.section}>Still image</Text><Text style={s.note}>{width} × {height}</Text></View>
+      {duration > 0 && <Text style={s.note}>Playhead {formatTimecode(time, frameRate)}</Text>}
+      <div className="export-formats">
+        {formats.map(format => <button key={format} type="button" className="export-format" aria-label={format.toUpperCase()}
+          title={`Download ${format.toUpperCase()}`} disabled={percent !== null} onClick={() => save(format)}
+          onKeyDown={event => { if (event.code === 'Space') event.stopPropagation(); }}
+          onKeyUp={event => { if (event.code === 'Space') event.stopPropagation(); }}>{format.toUpperCase()}</button>)}
+      </div>
+    </View>
+    {duration > 0 && Platform.OS === 'web' && <View style={s.sectionBody}>
       <Text style={s.section}>Animation</Text>
-      <Text style={s.note}>{Math.round(width * gifScale)} × {Math.round(height * gifScale)} · {duration}s · {Math.min(frameRate, 15)} FPS</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Export animated GIF" disabled={percent !== null} onPress={() => save('gif')} style={s.button}><Text>Animated GIF</Text></Pressable>
-    </>}
-    <Text style={s.note}>For editable projects, use Backup in Projects to save a JSON file.</Text>
-    {percent !== null && <Text accessibilityLiveRegion="polite">Rendering {percent}%</Text>}
-    {!!message && <Text accessibilityLiveRegion="polite">{message}</Text>}
-    <Pressable accessibilityRole="button" onPress={cancel} style={s.button}><Text>{percent !== null ? 'Cancel' : 'Close export'}</Text></Pressable>
+      <div className="export-animation-row">
+        <button type="button" className="export-format" aria-label="Export animated GIF" disabled={percent !== null} onClick={() => save('gif')}
+          onKeyDown={event => { if (event.code === 'Space') event.stopPropagation(); }}
+          onKeyUp={event => { if (event.code === 'Space') event.stopPropagation(); }}>GIF</button>
+        <Text style={s.note}>{Math.round(width * gifScale)} × {Math.round(height * gifScale)}{`\n`}{duration}s · {Math.min(frameRate, 15)} FPS</Text>
+      </div>
+    </View>}
+    {percent !== null && <View style={s.sectionBody}>
+      <Text accessibilityLiveRegion="polite" style={s.note}>Rendering {percent}%</Text>
+      <View style={s.progressTrack}><View style={[s.progressBar, { width: `${percent}%` }]} /></View>
+    </View>}
+    {!!message && <Text accessibilityLiveRegion="polite" style={s.message}>{message}</Text>}
+    <div className="export-backup-note" title="Open Projects and choose Backup to save an editable project JSON file.">
+      <Icon name="info" size={14} /><span>Editable backup: Projects → Backup</span>
+    </div>
   </View></View></Modal>;
 }
 const s = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(24,31,42,.45)', padding: 20 },
-  sheet: { backgroundColor: '#fff', padding: 20, width: 340, maxWidth: '100%', gap: 8, borderRadius: 3 },
-  title: { fontSize: 18, fontWeight: '600' },
-  section: { fontSize: 12, fontWeight: '600', marginTop: 8 },
+  backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(24,31,42,.24)', padding: 20 },
+  sheet: { backgroundColor: '#fff', width: 360, maxWidth: '100%', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: t.color.divider },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
+  title: { fontSize: 14, fontWeight: '600', color: t.color.text },
+  section: { fontSize: 12, fontWeight: '600', color: t.color.text },
+  sectionBody: { padding: 16, gap: 8, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   note: { fontSize: 11, lineHeight: 16, color: t.color.textSecondary },
-  button: { minHeight: 36, borderRadius: 2, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: t.color.field },
+  message: { fontSize: 12, lineHeight: 18, color: t.color.text, paddingHorizontal: 16, paddingTop: 12 },
+  progressTrack: { height: 4, backgroundColor: t.color.field, borderRadius: 2, overflow: 'hidden' },
+  progressBar: { height: 4, backgroundColor: t.color.accent },
 });

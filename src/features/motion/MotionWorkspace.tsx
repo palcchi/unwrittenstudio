@@ -316,7 +316,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
       <View style={{ flex: 1 }}><Text style={s.field}>Frame rate</Text><TextInput keyboardType="numeric" value={String(comp.frameRate)} onChangeText={(v) => patchComp({ frameRate: Math.min(240, Math.max(1, Math.round(Number(v) || 30))) })} style={s.input} accessibilityLabel="Frames per second" /></View>
       <View style={{ flex: 1 }}><Text style={s.field}>Duration · seconds</Text><TextInput keyboardType="numeric" value={String(comp.duration)} onChangeText={(v) => patchComp({ duration: Math.max(1, Number(v) || 5) })} style={s.input} accessibilityLabel="Duration seconds" /></View>
     </View>
-    <Text style={s.note}>{comp.width} × {comp.height} · Size follows the Design frame</Text>
+    <Text style={s.note}>{comp.width} × {comp.height}</Text>
   </>;
   const inspectorPanel = (
     <View style={[s.right, narrow && s.overlayRight, narrow && { maxHeight: winH * 0.72 }]}>
@@ -324,8 +324,12 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
       <View style={s.tabs}><SegmentedControl variant="tabs" label="Motion inspector tabs" value={inspectorTab} onChange={setInspectorTab}
         options={[{ value: 'properties', label: 'Properties' }, { value: 'effects', label: 'Effects' }]} /></View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
-        <Text style={s.selName} numberOfLines={1}>{selMotion?.name ?? comp.name}</Text>
-        <Text style={s.selType}>{selMotion ? `${sources.get(selMotion.sourceLayerId)?.type ?? 'layer'}${selMotion.orphaned ? sources.has(selMotion.sourceLayerId) ? ' · unlinked animation' : ' · source deleted' : ''}${selMotion.locked ? ' · locked' : ''}` : 'Frame'}</Text>
+        <View style={s.selectionHeading}>
+          <Icon name={selMotion ? sources.get(selMotion.sourceLayerId)?.type === 'text' ? 'text' : 'rect' : 'frame'} size={16} color={t.color.textSecondary} />
+          <Text style={s.selName} numberOfLines={1}>{selMotion?.name ?? comp.name}</Text>
+          {selMotion?.locked && <Icon name="lock" size={14} color={t.color.textMuted} />}
+        </View>
+        {selMotion?.orphaned && <Text style={s.selType}>{sources.has(selMotion.sourceLayerId) ? 'Unlinked animation' : 'Source deleted'}</Text>}
         {inspectorTab === 'effects' ? (
           selMotion ? <>
             <Text style={s.groupTitle}>Color overlay</Text>
@@ -333,8 +337,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
               <Pressable key={color} disabled={selMotion.locked} accessibilityRole="button" accessibilityLabel={`Apply color ${color}`}
                 accessibilityState={{ selected: selMotion.fillOverride === color }} onPress={() => patchLayer(selMotion.id, l => ({ ...l, fillOverride: color }))}
                 style={{ width: 28, height: 28, borderRadius: 2, backgroundColor: color, borderWidth: selMotion.fillOverride === color ? 3 : 1, borderColor: selMotion.fillOverride === color ? t.color.accent : t.color.divider }} />
-            )}</View>
-            <EditorButton label="Restore design color" disabled={!selMotion.fillOverride || selMotion.locked} onPress={() => patchLayer(selMotion.id, l => ({ ...l, fillOverride: undefined }))} />
+            )}<EditorButton label="Restore design color" icon="undo" iconOnly disabled={!selMotion.fillOverride || selMotion.locked} onPress={() => patchLayer(selMotion.id, l => ({ ...l, fillOverride: undefined }))} /></View>
           </> : <Text style={s.note}>Select a layer to apply a color overlay.</Text>
         ) : <>
           {selMotion ? <>
@@ -343,32 +346,31 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
               classic3D={comp.classic3D} autoKey={autoKey} selectedProperty={selectedProp} onSelectProperty={selectProperty}
               onChange={setProperty} onToggleKey={togglePropertyKey} begin={beginEdit} end={() => endEdit()} />
             <Text style={s.groupTitle}>Animation</Text>
-            <CompactSelect label="Animated property" value={selectedProp} onChange={value => selectProperty(value as AnimatableProperty)}
+            <CompactSelect label="Animated property" caption="Property" value={selectedProp} onChange={value => selectProperty(value as AnimatableProperty)}
               options={ANIMATABLE.filter(property => comp.classic3D || !is3DProperty(property)).map(property => ({ value: property, label: propertyLabel(property) }))} />
-            <View style={s.grid2}>
-              <Text style={s.note}>{propertyState(selMotion, selectedProp, time, comp.frameRate) === 'static' ? 'Static' : 'Animated'}</Text>
-              <EditorButton label="Add keyframe" icon="diamond" disabled={selMotion.locked || selMotion.orphaned} onPress={addKf} />
-              {!!findProp(selMotion, selectedProp)?.keyframes.length && <EditorButton label="Make property static" disabled={selMotion.locked || selMotion.orphaned} onPress={() => { patchLayer(selMotion.id, layer => makePropertyStatic(layer, sources.get(layer.sourceLayerId) ?? null, selectedProp, time)); setSelectedKeys([]); }} />}
+            <View style={s.actionRow}>
+              <Text style={s.actionStatus}>{propertyState(selMotion, selectedProp, time, comp.frameRate) === 'static' ? 'Static' : 'Animated'}</Text>
+              <EditorButton label="Add keyframe" icon="keyframeAdd" iconOnly disabled={selMotion.locked || selMotion.orphaned} onPress={addKf} />
+              {!!findProp(selMotion, selectedProp)?.keyframes.length && <EditorButton label="Make property static" icon="keyframeOff" iconOnly disabled={selMotion.locked || selMotion.orphaned} onPress={() => { patchLayer(selMotion.id, layer => makePropertyStatic(layer, sources.get(layer.sourceLayerId) ?? null, selectedProp, time)); setSelectedKeys([]); }} />}
+              {selMotion.baseValues?.[selectedProp] !== undefined && !findProp(selMotion, selectedProp)?.keyframes.length &&
+                <EditorButton label="Use Design value" icon="undo" iconOnly disabled={selMotion.locked || selMotion.orphaned} onPress={() => patchLayer(selMotion.id, layer => restorePropertySource(layer, selectedProp))} />}
             </View>
-            {selMotion.baseValues?.[selectedProp] !== undefined && !findProp(selMotion, selectedProp)?.keyframes.length &&
-              <EditorButton label="Use Design value" disabled={selMotion.locked || selMotion.orphaned} onPress={() => patchLayer(selMotion.id, layer => restorePropertySource(layer, selectedProp))} />}
             {validKeys.length > 1 && <View style={s.kfEditor}>
-              <Text style={s.secLabel}>{validKeys.length} keyframes selected</Text>
-              <CompactSelect label="Selected keyframes easing" value="" onChange={value => patchSelectedKf({ interpolation: value as Interpolation, ...(value === 'bezier' ? { bezier } : {}) })}
+              <View style={s.actionRow}><Text style={s.actionHeading}>{validKeys.length} keyframes selected</Text><EditorButton label="Delete selected keyframes" icon="trash" iconOnly onPress={deleteSelectedKf} /></View>
+              <CompactSelect label="Selected keyframes easing" caption="Easing" value="" onChange={value => patchSelectedKf({ interpolation: value as Interpolation, ...(value === 'bezier' ? { bezier } : {}) })}
                 options={[{ value: '', label: 'Set easing…' }, ...INTERPS.map(value => ({ value, label: value }))]} />
-              <EditorButton label="Delete selected keyframes" icon="trash" onPress={deleteSelectedKf} />
             </View>}
             {selectedKf && <View style={s.kfEditor}>
-              <Text style={s.secLabel}>Keyframe · {fmtClock(selectedKf.time, comp.frameRate)}</Text>
-              <View style={[s.fieldBox, { marginTop: 8 }]}><Text style={s.fieldK}>Value</Text><TextInput keyboardType="numeric" editable={!selMotion.locked} value={String(Math.round(selectedKf.value * 100) / 100)} onFocus={beginEdit} onBlur={() => endEdit()} onChangeText={value => { if (value.trim() && Number.isFinite(Number(value))) patchSelectedKf({ value: Number(value) }); }} style={s.fieldV} accessibilityLabel="Selected keyframe value" /></View>
-              <View style={s.grid2}>
+              <View style={[s.actionRow, { marginBottom: 8 }]}><Text style={s.actionHeading}>Keyframe</Text><Text style={s.keyTime}>{fmtClock(selectedKf.time, comp.frameRate)}</Text></View>
+              <View style={s.actionRow}>
+                <View style={s.fieldBox}><Text style={s.fieldK}>Value</Text><TextInput keyboardType="numeric" editable={!selMotion.locked} value={String(Math.round(selectedKf.value * 100) / 100)} onFocus={beginEdit} onBlur={() => endEdit()} onChangeText={value => { if (value.trim() && Number.isFinite(Number(value))) patchSelectedKf({ value: Number(value) }); }} style={s.fieldV} accessibilityLabel="Selected keyframe value" /></View>
                 <EditorButton label="Move keyframe one frame earlier" icon="chevL" iconOnly disabled={selMotion.locked} onPress={() => retimeSelectedKf(-1)} />
                 <EditorButton label="Move keyframe one frame later" icon="chevR" iconOnly disabled={selMotion.locked} onPress={() => retimeSelectedKf(1)} />
-                <EditorButton label="Delete selected keyframe" icon="trash" disabled={selMotion.locked} onPress={deleteSelectedKf} />
+                <EditorButton label="Delete selected keyframe" icon="trash" iconOnly disabled={selMotion.locked} onPress={deleteSelectedKf} />
               </View>
             </View>}
             <Disclosure title="Animation curve" defaultOpen={!!selectedKf}>
-              <CompactSelect label="Easing for new keyframes" value={interp} onChange={value => setInterp(value as Interpolation)} options={INTERPS.map(value => ({ value, label: value }))} />
+              <CompactSelect label="Easing for new keyframes" caption="New key easing" value={interp} onChange={value => setInterp(value as Interpolation)} options={INTERPS.map(value => ({ value, label: value }))} />
               {validKeys.length <= 1 ? <MotionCurveEditor layer={selMotion} property={selectedProp} source={sources.get(selMotion.sourceLayerId) ?? null}
                 duration={comp.duration} frameRate={comp.frameRate} time={time} selectedKeyframeId={selectedKfId}
                 onSelectKeyframe={(id, at) => selectKeyframe(selMotion, selectedProp, id, at)} onBeginEdit={beginEdit}
@@ -377,7 +379,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
             </Disclosure>
             <Disclosure title="Layer options">
               <CompactSelect label="Parent layer" value={selMotion.parentId ?? ''} disabled={selMotion.locked} onChange={value => patchLayer(selMotion.id, layer => ({ ...layer, parentId: value || null }))} options={[{ value: '', label: 'None' }, ...comp.layers.filter(other => canParent(comp.layers, selMotion.id, other.id)).map(other => ({ value: other.id, label: other.name }))]} />
-              <EditorButton label={selMotion.is3D ? 'Disable 3D layer' : 'Enable 3D layer'} disabled={selMotion.locked} onPress={() => { patchComp({ classic3D: selMotion.is3D ? comp.classic3D : true, layers: comp.layers.map(layer => layer.id === selMotion.id ? { ...layer, is3D: !layer.is3D } : layer) }); }} />
+              <View style={s.actionRow}><Text style={s.actionStatus}>3D layer</Text><EditorButton label={selMotion.is3D ? 'Disable 3D layer' : 'Enable 3D layer'} icon="cube" iconOnly selected={selMotion.is3D} disabled={selMotion.locked} onPress={() => { patchComp({ classic3D: selMotion.is3D ? comp.classic3D : true, layers: comp.layers.map(layer => layer.id === selMotion.id ? { ...layer, is3D: !layer.is3D } : layer) }); }} /></View>
             </Disclosure>
             <Disclosure title="Frame settings">{frameSettings}</Disclosure>
           </> : <>
@@ -385,18 +387,17 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
             <Text style={s.note}>Select a layer in this frame to animate it.</Text>
           </>}
           <Disclosure title="Camera and lights">
-            <EditorButton label={comp.classic3D ? 'Disable Classic 3D' : 'Enable Classic 3D'} onPress={() => patchComp({ classic3D: !comp.classic3D })} />
+            <View style={s.actionRow}><Text style={s.actionStatus}>Classic 3D</Text><EditorButton label={comp.classic3D ? 'Disable Classic 3D' : 'Enable Classic 3D'} icon="cube" iconOnly selected={comp.classic3D} onPress={() => patchComp({ classic3D: !comp.classic3D })} /></View>
             {comp.classic3D && <>
               <Text style={s.field}>Camera</Text>
               {([['x', 'y'], ['z', 'fov'], ['rotationX', 'rotationY'], ['rotationZ']] as const).map(pair => <View key={pair[0]} style={s.grid2}>{pair.map(key => <View key={key} style={s.fieldBox}><Text style={s.fieldK}>{key}</Text><TextInput keyboardType="numeric" value={String(comp.camera[key])} onChangeText={value => patchComp({ camera: { ...comp.camera, [key]: Number(value) || 0 } })} style={s.fieldV} accessibilityLabel={`Camera ${key}`} /></View>)}</View>)}
-              <Text style={s.field}>Lights</Text>
+              <View style={s.actionRow}><Text style={s.actionHeading}>Lights</Text><EditorButton label="Add light" icon="plus" iconOnly onPress={() => patchComp({ lights: [...comp.lights, { id: createId('light'), name: `Point ${comp.lights.length + 1}`, kind: 'point', x: 0, y: 0, z: 120, intensity: 1, color: '#FFFFFF' }] })} /></View>
               {comp.lights.map(light => <View key={light.id} style={s.lightRow}>
                 <Text style={s.kfText}>{light.name}</Text>
                 <TextInput keyboardType="numeric" value={String(light.intensity)} onChangeText={value => patchComp({ lights: comp.lights.map(item => item.id === light.id ? { ...item, intensity: Math.max(0, Number(value) || 0) } : item) })} style={[s.input, { width: 52 }]} accessibilityLabel={`${light.name} intensity`} />
                 <EditorButton label={`Delete ${light.name}`} icon="trash" iconOnly onPress={() => patchComp({ lights: comp.lights.filter(item => item.id !== light.id) })} />
               </View>)}
-              <EditorButton label="Add light" icon="plus" onPress={() => patchComp({ lights: [...comp.lights, { id: createId('light'), name: `Point ${comp.lights.length + 1}`, kind: 'point', x: 0, y: 0, z: 120, intensity: 1, color: '#FFFFFF' }] })} />
-              <Text style={s.note}>Lights are saved with the project; shading is not available.</Text>
+              <Text style={s.note}>Shading unavailable</Text>
             </>}
           </Disclosure>
         </>}
@@ -404,25 +405,28 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
     </View>
   );
   const timeline = (
-      <View accessibilityLabel={`Timeline for ${comp.name}`} style={[s.timeline, autoKey && { borderTopColor: '#D9354C', borderTopWidth: 2 }, narrow && { height: Math.min(260, winH * 0.38), paddingHorizontal: 8 }]}>
+      <View accessibilityLabel={`Timeline for ${comp.name}`} style={[s.timeline, narrow && { height: Math.min(260, winH * 0.38) }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tlHead}>
-          {!narrow && <Text style={s.tlTitle}>{comp.name}</Text>}
+          {!narrow && <Text numberOfLines={1} style={s.tlTitle}>{comp.name}</Text>}
           <View style={s.transport}>
-            <EditorButton label={autoKey ? 'Auto-key on' : 'Auto-key off'} icon="diamond" selected={autoKey} onPress={() => setAutoKey(value => !value)} />
-            <Pressable onPress={() => { setPlaying(false); setTime(0); }} style={s.tBtn} accessibilityLabel="Go to start"><Icon name="skipBack" size={18} color={t.color.text} /></Pressable>
+            <EditorButton label={autoKey ? 'Auto-key on' : 'Auto-key off'} icon="diamond" iconOnly selected={autoKey} onPress={() => setAutoKey(value => !value)} />
+            <View style={s.controlDivider} />
+            <EditorButton label="Go to start" icon="skipBack" iconOnly onPress={() => { setPlaying(false); setTime(0); }} />
             <EditorButton label="Previous frame" icon="chevL" iconOnly onPress={() => stepFrame(-1)} />
-            <Pressable onPress={() => setPlaying((p) => !p)} style={[s.play, narrow && s.playTouch]} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'}><Icon name={playing ? 'pause' : 'play'} size={18} color="#FFFFFF" /></Pressable>
+            <EditorButton label={playing ? 'Pause' : 'Play'} icon={playing ? 'pause' : 'play'} iconOnly primary onPress={() => setPlaying((p) => !p)} />
             <EditorButton label="Next frame" icon="chevR" iconOnly onPress={() => stepFrame(1)} />
-            <Pressable onPress={() => setPlaying(false)} style={s.tBtn} accessibilityLabel="Stop"><Icon name="stop" size={18} color={t.color.text} /></Pressable>
+            <EditorButton label="Stop" icon="stop" iconOnly onPress={() => setPlaying(false)} />
             <EditorButton label="Go to end" icon="skipFwd" iconOnly onPress={() => { setPlaying(false); setTime(comp.duration); }} />
-            <Pressable onPress={() => setLoop((v) => !v)} accessibilityState={{ selected: loop }} style={[s.tBtn, loop && s.toggleOn]} accessibilityLabel={loop ? 'Loop on' : 'Loop off'}><Icon name="sync" size={16} /></Pressable>
-            <Pressable onPress={() => setSnap((v) => !v)} accessibilityState={{ selected: snap }} style={[s.tBtn, snap && s.toggleOn]} accessibilityLabel={snap ? 'Snap on' : 'Snap off'}><Text style={s.link}>Snap</Text></Pressable>
+            <View style={s.controlDivider} />
+            <EditorButton label={loop ? 'Loop on' : 'Loop off'} icon="sync" iconOnly selected={loop} onPress={() => setLoop((v) => !v)} />
+            <EditorButton label={snap ? 'Snap on' : 'Snap off'} icon="magnet" iconOnly selected={snap} onPress={() => setSnap((v) => !v)} />
           </View>
           <View style={s.tlRight}>
-            <Text accessibilityLabel="Current time" style={s.tlTime}>{fmtClock(time, comp.frameRate)}  /  {fmtClock(comp.duration, comp.frameRate)} · Frame {secondsToFrame(time, comp.frameRate)}</Text>
-            <Pressable onPress={() => setTlZoom((z) => Math.max(0.5, z - 0.25))} style={s.zoomStep} accessibilityLabel="Zoom timeline out"><Icon name="minus" size={10} color={t.color.textSecondary} /></Pressable>
-            <Text accessibilityLabel="Timeline zoom" style={s.tlTime}>{Math.round(tlZoom * 100)}%</Text>
-            <Pressable onPress={() => setTlZoom((z) => Math.min(3, z + 0.25))} style={s.zoomStep} accessibilityLabel="Zoom timeline in"><Icon name="plus" size={10} color={t.color.textSecondary} /></Pressable>
+            <span aria-label="Current time" title={`${comp.frameRate} FPS`} style={{ font: '11px Inter, sans-serif', fontVariantNumeric: 'tabular-nums', color: t.color.textSecondary, whiteSpace: 'nowrap', marginRight: 8 }}>{fmtClock(time, comp.frameRate)} <span style={{ color: t.color.textMuted }}> / {fmtClock(comp.duration, comp.frameRate)} · Frame {secondsToFrame(time, comp.frameRate)}</span></span>
+            <View style={s.controlDivider} />
+            <EditorButton label="Zoom timeline out" icon="minus" iconOnly onPress={() => setTlZoom((z) => Math.max(0.5, z - 0.25))} />
+            <Text accessibilityLabel="Timeline zoom" style={s.tlZoom}>{Math.round(tlZoom * 100)}%</Text>
+            <EditorButton label="Zoom timeline in" icon="plus" iconOnly onPress={() => setTlZoom((z) => Math.min(3, z + 0.25))} />
           </View>
         </ScrollView>
         <Timeline composition={comp} time={time} selected={validKeys} selectedLayerId={selectedLayerId} selectedProp={selectedProp}
@@ -501,10 +505,10 @@ function Disclosure({ title, children, defaultOpen = false }: { title: string; c
   </View>;
 }
 
-function CompactSelect({ label, value, onChange, options, disabled }: { label: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; disabled?: boolean }) {
-  return <label style={{ display: 'flex', flexDirection: 'column', gap: 5, margin: '10px 0 8px', font: '11px Inter, sans-serif', color: '#737373' }}>
-    {label}
-    <select aria-label={label} disabled={disabled} value={value} onChange={event => onChange(event.target.value)} style={{ width: '100%', minHeight: 30, border: '1px solid #E5E5E5', borderRadius: 2, padding: '0 6px', background: '#fff', font: '12px Inter, sans-serif', color: '#262626' }}>
+function CompactSelect({ label, caption, value, onChange, options, disabled }: { label: string; caption?: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; disabled?: boolean }) {
+  return <label style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '8px 0', minWidth: 0, font: '11px Inter, sans-serif', color: t.color.textSecondary }}>
+    {caption ?? label}
+    <select aria-label={label} disabled={disabled} value={value} onChange={event => onChange(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', minHeight: 32, border: `1px solid ${t.color.divider}`, borderRadius: 6, padding: '0 8px', background: t.color.panel, font: '12px Inter, sans-serif', color: t.color.text, outlineColor: t.color.accent }}>
       {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
   </label>;
@@ -512,26 +516,26 @@ function CompactSelect({ label, value, onChange, options, disabled }: { label: s
 
 const s = StyleSheet.create({
   layerTree: { paddingLeft: 14 },
-  disclosure: { borderTopWidth: 1, borderColor: t.color.dividerSoft, marginTop: 10 },
-  disclosureTitle: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  disclosure: { borderTopWidth: 1, borderColor: t.color.dividerSoft, marginTop: 12 },
+  disclosureTitle: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8 },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.12)', zIndex: 25 },
   panelTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40, paddingHorizontal: 12 },
   panelTitle: { fontSize: 12, fontWeight: '600', color: t.color.text },
   root: { flex: 1, flexDirection: 'column', backgroundColor: '#FFFFFF' },
   header: { height: 56, backgroundColor: t.color.panel, borderBottomWidth: 1, borderColor: t.color.divider, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 },
   body: { flex: 1, flexDirection: 'row', minHeight: 0 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 2, marginHorizontal: 8, paddingHorizontal: 8, height: 30, backgroundColor: t.color.field },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 6, marginHorizontal: 12, paddingHorizontal: 8, height: 32, backgroundColor: t.color.field },
   searchInput: { flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
   mainColumn: { flex: 1, minWidth: 0 },
   workRow: { flex: 1, flexDirection: 'row', minHeight: 0 },
   left: { width: 240, backgroundColor: t.color.panel, borderRightWidth: 1, borderColor: t.color.divider },
   secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, minHeight: 36, marginTop: 6 },
   secLabel: { fontSize: 12, fontWeight: '600', color: t.color.text },
-  compRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, minHeight: 32 },
+  compRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, minHeight: 32 },
   compSel: { backgroundColor: t.color.field },
   compName: { flex: 1, fontSize: 12, color: t.color.text, fontWeight: '500' },
   compNameOn: { color: t.color.text, fontWeight: '600' },
-  layerRow: { flexDirection: 'row', gap: 6, minHeight: 30, paddingHorizontal: 8, alignItems: 'center' },
+  layerRow: { flexDirection: 'row', gap: 8, minHeight: 32, paddingHorizontal: 8, alignItems: 'center' },
   layerSel: { backgroundColor: t.color.selected },
   layerName: { fontSize: 12, color: t.color.text, flex: 1 },
   layerNameOn: { color: t.color.text, fontWeight: '600' },
@@ -539,15 +543,20 @@ const s = StyleSheet.create({
   orphanBadge: { fontSize: 11, color: t.color.danger, backgroundColor: t.color.dangerSoft, paddingHorizontal: 12, paddingVertical: 6 },
   right: { width: 280, backgroundColor: t.color.panel, borderLeftWidth: 1, borderColor: t.color.divider, overflow: 'hidden' },
   tabs: { paddingHorizontal: 8, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
-  selName: { fontSize: 14, fontWeight: '600', color: t.color.text, marginTop: 16 },
-  selType: { fontSize: 11, color: t.color.textSecondary, marginTop: 4 },
-  groupTitle: { fontSize: 12, fontWeight: '600', color: t.color.text, marginTop: 14, marginBottom: 10, paddingTop: 12, borderTopWidth: 1, borderColor: t.color.dividerSoft },
-  grid2: { flexDirection: 'row', gap: 6, marginBottom: 6 },
-  fieldBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: t.color.field, borderRadius: 2, paddingHorizontal: 8, minHeight: 30 },
+  selectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingTop: 4 },
+  selName: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '600', color: t.color.text },
+  selType: { fontSize: 11, color: t.color.textSecondary, marginTop: 0, marginBottom: 4 },
+  groupTitle: { fontSize: 12, fontWeight: '600', color: t.color.text, marginTop: 12, marginBottom: 12, paddingTop: 16, borderTopWidth: 1, borderColor: t.color.dividerSoft },
+  grid2: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, minHeight: 32 },
+  actionStatus: { flex: 1, minWidth: 0, fontSize: 11, color: t.color.textMuted },
+  actionHeading: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '600', color: t.color.text },
+  keyTime: { fontSize: 11, fontVariant: ['tabular-nums'], color: t.color.textMuted },
+  fieldBox: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: t.color.field, borderRadius: 6, paddingHorizontal: 8, minHeight: 32 },
   fieldK: { flexShrink: 0, fontSize: 11, color: t.color.textSecondary, minWidth: 12 },
-  fieldV: { width: 0, flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
+  fieldV: { width: 0, flex: 1, minWidth: 0, fontSize: 12, fontVariant: ['tabular-nums'], color: t.color.text, outlineStyle: 'none' as never },
   field: { fontSize: 11, color: t.color.textSecondary, marginTop: 10, marginBottom: 5 },
-  input: { borderWidth: 1, borderColor: 'transparent', borderRadius: 2, paddingHorizontal: 8, paddingVertical: 7, fontSize: 12, color: t.color.text, backgroundColor: t.color.field },
+  input: { minWidth: 0, minHeight: 32, borderWidth: 1, borderColor: 'transparent', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 7, fontSize: 12, color: t.color.text, backgroundColor: t.color.field },
   interpWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 8 },
   graph: { width: 240, minHeight: 116, alignSelf: 'center', backgroundColor: '#FFFFFF', marginTop: 8, paddingBottom: 8 },
   brand: { fontSize: 14, fontWeight: '600', color: t.color.text },
@@ -559,16 +568,18 @@ const s = StyleSheet.create({
   link: { fontSize: 11, color: t.color.text, fontWeight: '600' },
   note: { fontSize: 11, lineHeight: 16, color: t.color.textMuted, marginTop: 10 },
   timeline: { height: 260, backgroundColor: t.color.panel, borderTopWidth: 1, borderColor: t.color.divider, paddingBottom: 6, overflow: 'hidden' },
-  tlHead: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, minHeight: 42, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
-  tlTitle: { marginRight: 4, maxWidth: 140, fontSize: 12, fontWeight: '600', color: t.color.text },
+  tlHead: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 48, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
+  tlTitle: { marginRight: 4, maxWidth: 120, fontSize: 12, fontWeight: '600', color: t.color.text },
   timelineSummary: { fontSize: 11, color: t.color.textMuted, paddingHorizontal: 10, marginVertical: 4 },
   trackScroller: { flex: 1, backgroundColor: '#FAFAFA', borderLeftWidth: 1, borderColor: t.color.divider },
   transport: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   tBtn: { minWidth: 30, minHeight: 30, paddingHorizontal: 6, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
   play: { width: 30, height: 30, borderRadius: 2, backgroundColor: t.color.brand, alignItems: 'center', justifyContent: 'center' },
   playTouch: { width: 44, height: 44 },
-  tlRight: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
-  tlTime: { fontSize: 12, color: t.color.textSecondary, marginRight: 8 },
+  tlRight: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2, paddingLeft: 8 },
+  tlTime: { fontSize: 11, fontVariant: ['tabular-nums'], color: t.color.textSecondary, marginRight: 8 },
+  tlZoom: { fontSize: 11, fontVariant: ['tabular-nums'], minWidth: 36, textAlign: 'center', color: t.color.textSecondary },
+  controlDivider: { width: 1, height: 16, backgroundColor: t.color.divider, marginHorizontal: 4 },
   zoomStep: { paddingVertical: 4, paddingHorizontal: 4 },
   trackHead: { justifyContent: 'center', gap: 2 },
   rulerHead: { paddingLeft: 10 },

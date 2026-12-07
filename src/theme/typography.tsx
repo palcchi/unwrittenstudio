@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Text as NativeText, TextInput as NativeTextInput, type TextInputProps, type TextProps } from 'react-native';
+import { tokens as t } from './tokens';
 
 export function Text({ style, ...props }: TextProps) {
-  return <NativeText {...props} style={[style, { fontFamily: 'Inter' }]} />;
+  return <NativeText {...props} style={[{ fontSize: 12, color: t.color.text }, style, { fontFamily: 'Inter' }]} />;
 }
 
 export function TextInput({ style, onChangeText, onBlur, value, ...props }: TextInputProps) {

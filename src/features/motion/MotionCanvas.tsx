@@ -211,7 +211,7 @@ export function MotionCanvas(props: Props) {
           {frame.name}{active ? ' · Motion' : ''}
         </button>;
       })}
-      <div onPointerDown={e => e.stopPropagation()} style={{ position: 'absolute', left: '50%', bottom: 12, transform: 'translateX(-50%)', width: 'max-content', maxWidth: 'calc(100% - 24px)' }}>
+      <div className="editor-canvas-dock">
         <EditorToolbar label="Motion tools">
           <WorkspaceModeSwitch mode="Motion" onSwitch={props.onDesign} />
           <ToolbarDivider />

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../theme/icons";
+import { tokens as t } from "../../theme/tokens";
 import type { MenuProps } from "./Menu.types";
 
 export function MenuButton({
@@ -67,12 +68,14 @@ export function MenuButton({
       <button
         ref={anchor}
         type="button"
+        className="editor-menu-trigger"
         title={label}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={!!position}
         onClick={() => (position ? close() : open())}
         onKeyDown={(event) => {
+          if (event.code === 'Space') event.stopPropagation();
           if (event.key === "Escape" && position) {
             event.preventDefault();
             event.stopPropagation();
@@ -84,23 +87,23 @@ export function MenuButton({
             open(event.key === "ArrowUp");
           }
         }}
+        onKeyUp={event => { if (event.code === 'Space') event.stopPropagation(); }}
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           gap: 5,
-          height: touch ? 44 : iconOnly ? 32 : 34,
+          height: touch ? 44 : 32,
           minWidth: touch ? 44 : iconOnly ? 32 : compact ? 22 : undefined,
           padding: iconOnly ? 0 : compact ? "0 3px" : "0 9px",
           border: 0,
           borderRadius: 6,
-          background: position || selected ? "#E5F4FF" : "transparent",
-          color: "#333",
+          ...(selected ? { background: t.color.accentSoft, color: t.color.accentText } : {}),
           cursor: "pointer",
           font: "12px Inter, sans-serif",
         }}
       >
-        {icon && <Icon name={icon} size={iconOnly ? 18 : compact && !touch ? 12 : 17} />}
+        {icon && <Icon name={icon} size={compact && !iconOnly && !touch ? 12 : 16} color="currentColor" />}
         {!compact && !iconOnly && label}
       </button>
       {position &&
@@ -147,11 +150,11 @@ export function MenuButton({
                 width: "min(244px, calc(100vw - 16px))",
                 boxSizing: "border-box",
                 overflowY: "auto",
-                padding: 5,
-                borderRadius: 9,
+                padding: 6,
+                borderRadius: 8,
                 background: "#fff",
-                border: "1px solid #ddd",
-                boxShadow: "0 8px 30px rgba(0,0,0,.16)",
+                border: `1px solid ${t.color.divider}`,
+                boxShadow: "0 6px 18px rgba(31,41,55,.08)",
               }}
             >
               {items.map((item, index) => (
@@ -160,7 +163,7 @@ export function MenuButton({
                   style={
                     item.separator || (item.group && index > 0)
                       ? {
-                          borderTop: "1px solid #eee",
+                          borderTop: `1px solid ${t.color.dividerSoft}`,
                           marginTop: 4,
                           paddingTop: 4,
                         }
@@ -168,12 +171,13 @@ export function MenuButton({
                   }
                 >
                   {item.group && (
-                    <div role="presentation" style={{ padding: "5px 9px", color: "#737373", fontSize: 11, fontWeight: 600 }}>
+                    <div role="presentation" style={{ padding: "6px 8px", color: t.color.textMuted, fontSize: 11, fontWeight: 500 }}>
                       {item.group}
                     </div>
                   )}
                   <button
                     type="button"
+                    className="editor-menu-item"
                     aria-label={item.label}
                     role={
                       item.selected === undefined ? "menuitem" : "menuitemradio"
@@ -184,12 +188,6 @@ export function MenuButton({
                       close();
                       item.action();
                     }}
-                    onFocus={(event) => {
-                      event.currentTarget.style.background = "#E5F4FF";
-                    }}
-                    onBlur={(event) => {
-                      event.currentTarget.style.background = "transparent";
-                    }}
                     onMouseEnter={(event) => {
                       event.currentTarget.focus();
                     }}
@@ -197,21 +195,20 @@ export function MenuButton({
                       display: "flex",
                       alignItems: "center",
                       width: "100%",
-                      gap: 9,
+                      gap: 8,
                       border: 0,
-                      borderRadius: 4,
-                      padding: "8px 9px",
-                      minHeight: touch ? 44 : undefined,
-                      background: "transparent",
-                      color: item.disabled ? "#aaa" : "#222",
+                      borderRadius: 5,
+                      padding: "6px 8px",
+                      minHeight: touch ? 44 : 32,
+                      color: item.disabled ? "#A5ABB5" : t.color.text,
                       textAlign: "left",
-                      font: "12px Inter, sans-serif",
+                      font: "12px/18px Inter, sans-serif",
                       cursor: item.disabled ? "default" : "pointer",
                     }}
                   >
-                    {item.icon && <Icon name={item.icon} size={15} />}
-                    <span style={{ flex: 1 }}>{item.label}</span>
-                    <span style={{ color: "#888", fontSize: 10 }}>
+                    {item.icon && <Icon name={item.icon} size={16} />}
+                    <span style={{ flex: 1, minWidth: 0 }}>{item.label}</span>
+                    <span style={{ color: item.selected ? t.color.accentText : t.color.textMuted, fontSize: 10, fontVariantNumeric: 'tabular-nums' }}>
                       {item.selected ? "✓" : item.shortcut}
                     </span>
                   </button>

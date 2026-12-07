@@ -3,6 +3,7 @@ import type { AutoLayout, DesignDocument, DesignLayer, LayoutSizing } from '../.
 import { layerState } from '../../domain/design/geometry';
 import { canFillLayoutAxis, defaultAutoLayout, getAutoLayout, type LayoutAxis } from '../../domain/design/layout';
 import { tokens as t } from '../../theme/tokens';
+import type { IconName } from '../../theme/icons';
 import { EditorButton, InspectorSection, PropertyField, SegmentedControl } from '../editor/EditorControls';
 
 export type AutoLayoutSectionProps = {
@@ -42,20 +43,20 @@ export function AutoLayoutSection({ doc, selectedIds, update, begin, end }: Auto
       ...(parentLayout || layer.layoutSizing ? { layoutSizing } : {}),
     });
   };
-  const number = (label: string, prefix: string, value: number, change: (value: number) => void) =>
-    <PropertyField label={label} prefix={prefix} value={value} numeric disabled={disabled}
+  const number = (label: string, icon: IconName, value: number, change: (value: number) => void) =>
+    <PropertyField label={label} icon={icon} value={value} numeric disabled={disabled}
       onFocus={begin} onBlur={end} onChange={text => {
         const next = Number(text);
         if (text.trim() && Number.isFinite(next)) change(Math.min(1_000_000, Math.max(0, next)));
       }} />;
   const sizing = <div style={styles.row}>
     {(['width', 'height'] as const).map(axis => <label key={axis} style={styles.sizing}>
-      <span style={styles.label}>{axis === 'width' ? 'Width' : 'Height'}</span>
-      <select aria-label={`Auto layout ${axis} sizing`} value={sizingValue(axis)} disabled={disabled} style={styles.select}
+      <span style={styles.axis}>{axis === 'width' ? 'W' : 'H'}</span>
+      <select aria-label={`Auto layout ${axis} sizing`} title={`${axis === 'width' ? 'Width' : 'Height'}: fixed size, hug contents, or fill container. Fill requires a fixed parent axis.`} value={sizingValue(axis)} disabled={disabled} style={styles.select}
         onChange={event => setSizing(axis, event.target.value)}>
         <option value="fixed">Fixed</option>
-        {layout && <option value="hug">Hug contents</option>}
-        {parentLayout && <option value="fill" disabled={!canFillLayoutAxis(doc, layer, axis)}>Fill container</option>}
+        {layout && <option value="hug">Hug</option>}
+        {parentLayout && <option value="fill" disabled={!canFillLayoutAxis(doc, layer, axis)}>Fill</option>}
       </select>
     </label>)}
   </div>;
@@ -63,16 +64,15 @@ export function AutoLayoutSection({ doc, selectedIds, update, begin, end }: Auto
     ? <EditorButton label={layout ? 'Remove auto layout' : 'Add auto layout'} icon={layout ? 'minus' : 'plus'} iconOnly disabled={disabled}
       onPress={() => update(layer.id, { autoLayout: layout ? undefined : defaultAutoLayout() })} />
     : undefined}>
-    <div style={styles.content}>
+    {(layout || parentLayout) ? <div style={styles.content}>
       {layout && <>
         <SegmentedControl label="Auto layout direction" value={layout.direction} disabled={disabled}
           onChange={direction => patchLayout({ direction })}
-          options={[{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }]} />
+          options={[{ value: 'horizontal', label: '', accessibilityLabel: 'Horizontal', icon: 'directionH' }, { value: 'vertical', label: '', accessibilityLabel: 'Vertical', icon: 'directionV' }]} />
         <div style={styles.row}>
-          {number('Auto layout gap', 'Gap', layout.gap, gap => patchLayout({ gap }, false))}
+          {number('Auto layout gap', layout.direction === 'horizontal' ? 'distributeH' : 'distributeV', layout.gap, gap => patchLayout({ gap }, false))}
           <label style={styles.alignment}>
-            <span style={styles.label}>Align</span>
-            <select aria-label="Auto layout cross-axis alignment" value={layout.align} disabled={disabled} style={styles.select}
+            <select aria-label="Auto layout cross-axis alignment" title="Cross-axis alignment" value={layout.align} disabled={disabled} style={styles.select}
               onChange={event => patchLayout({ align: event.target.value as AutoLayout['align'] })}>
               <option value="start">Start</option><option value="center">Center</option><option value="end">End</option>
             </select>
@@ -80,20 +80,16 @@ export function AutoLayoutSection({ doc, selectedIds, update, begin, end }: Auto
         </div>
         <span style={styles.label}>Padding</span>
         <div style={styles.row}>
-          {number('Auto layout padding top', 'Top', layout.padding.top, top => patchLayout({ padding: { ...layout.padding, top } }, false))}
-          {number('Auto layout padding right', 'Right', layout.padding.right, right => patchLayout({ padding: { ...layout.padding, right } }, false))}
+          {number('Auto layout padding top', 'paddingTop', layout.padding.top, top => patchLayout({ padding: { ...layout.padding, top } }, false))}
+          {number('Auto layout padding right', 'paddingRight', layout.padding.right, right => patchLayout({ padding: { ...layout.padding, right } }, false))}
         </div>
         <div style={styles.row}>
-          {number('Auto layout padding bottom', 'Bottom', layout.padding.bottom, bottom => patchLayout({ padding: { ...layout.padding, bottom } }, false))}
-          {number('Auto layout padding left', 'Left', layout.padding.left, left => patchLayout({ padding: { ...layout.padding, left } }, false))}
+          {number('Auto layout padding bottom', 'paddingBottom', layout.padding.bottom, bottom => patchLayout({ padding: { ...layout.padding, bottom } }, false))}
+          {number('Auto layout padding left', 'paddingLeft', layout.padding.left, left => patchLayout({ padding: { ...layout.padding, left } }, false))}
         </div>
       </>}
       {(layout || parentLayout) && sizing}
-      {!layout && container && <span style={styles.hint}>Add a stack to arrange child layers with consistent spacing.</span>}
-      {layout && <span style={styles.hint}>Children follow layer order. Hidden layers leave no space.</span>}
-      {parentLayout && (parentLayout.width === 'hug' || parentLayout.height === 'hug') &&
-        <span style={styles.hint}>Fill is available on a fixed parent axis.</span>}
-    </div>
+    </div> : null}
   </InspectorSection>;
 }
 
@@ -101,8 +97,8 @@ const styles: Record<string, CSSProperties> = {
   content: { display: 'flex', flexDirection: 'column', gap: 8 },
   row: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 },
   label: { fontSize: 11, color: t.color.textMuted },
-  sizing: { display: 'flex', flexDirection: 'column', flex: 1, gap: 4, minWidth: 0 },
+  sizing: { display: 'flex', alignItems: 'center', flex: 1, minWidth: 0, borderRadius: 6, background: t.color.field },
+  axis: { width: 26, flexShrink: 0, textAlign: 'center', fontSize: 11, color: t.color.textMuted },
   alignment: { display: 'flex', flex: 1, alignItems: 'center', gap: 6, minWidth: 0 },
-  select: { flex: 1, minWidth: 0, width: '100%', height: 30, padding: '4px 5px', font: 'inherit', fontSize: 12, color: t.color.text, background: t.color.field, border: `1px solid ${t.color.divider}`, borderRadius: 3 },
-  hint: { fontSize: 11, lineHeight: '16px', color: t.color.textMuted },
+  select: { flex: 1, minWidth: 0, width: '100%', height: 32, padding: '4px 6px', font: 'inherit', fontSize: 12, color: t.color.text, background: t.color.field, border: '1px solid transparent', borderRadius: 6, outlineColor: t.color.accent },
 };

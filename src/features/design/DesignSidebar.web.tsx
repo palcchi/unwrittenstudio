@@ -6,7 +6,7 @@ import { tokens as t } from "../../theme/tokens";
 import type { SidebarProps } from "./DesignSidebar.types";
 
 const iconFor = (l: DesignLayer): IconName =>
-  l.type === "frame"
+  l.component ? "diamond" : l.type === "frame"
     ? "frame"
     : l.type === "text"
       ? "text"
@@ -98,9 +98,9 @@ export function DesignSidebar(props: SidebarProps) {
           flex: 1,
           minWidth: 0,
           font: "inherit",
-          border: "1px solid #0D99FF",
-          borderRadius: 3,
-          padding: "3px 4px",
+          border: `1px solid ${t.color.accent}`,
+          borderRadius: 5,
+          padding: "4px 6px",
           outline: "none",
         }}
       />
@@ -109,6 +109,7 @@ export function DesignSidebar(props: SidebarProps) {
   return (
     <aside
       aria-label="File navigation"
+      className="design-sidebar"
       style={{
         position: props.narrow ? "absolute" : "relative",
         ...(props.narrow
@@ -129,43 +130,48 @@ export function DesignSidebar(props: SidebarProps) {
         borderRadius: 0,
         background: t.color.panel,
         font: "12px Inter, sans-serif",
-        color: "#262626",
+        color: t.color.text,
       }}
     >
       <header
-        style={{ padding: "6px 12px", borderBottom: `1px solid ${t.color.dividerSoft}` }}
+        style={{ padding: "6px 12px", minHeight: 44, boxSizing: "border-box", borderBottom: `1px solid ${t.color.dividerSoft}` }}
       >
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 2, alignItems: "center" }}>
           <span style={{ flex: 1, fontWeight: 600 }}>Pages</span>
           <button
             type="button"
             aria-label="New page"
             title="New page"
+            className="design-sidebar-icon"
             onClick={props.addPage}
             style={iconButton}
           >
-            <Icon name="plus" size={14} />
+            <Icon name="plus" size={16} />
           </button>
           <button
             type="button"
             title="Find layers"
             aria-label="Find layers"
+            aria-pressed={find}
+            className="design-sidebar-icon"
             onClick={() => {
               setFind(!find);
               setSearch("");
             }}
-            style={iconButton}
+            style={{ ...iconButton, background: find ? t.color.accentSoft : 'transparent' }}
           >
-            <Icon name="search" size={15} />
+            <Icon name="search" size={16} color={find ? t.color.accentText : t.color.textSecondary} />
           </button>
           {props.narrow && (
             <button
               type="button"
               aria-label="Close layers"
+              title="Close layers"
+              className="design-sidebar-icon"
               onClick={props.close}
               style={iconButton}
             >
-              <Icon name="x" size={15} />
+              <Icon name="x" size={16} />
             </button>
           )}
         </div>
@@ -179,36 +185,36 @@ export function DesignSidebar(props: SidebarProps) {
             style={{
               width: "100%",
               boxSizing: "border-box",
-              background: "#F5F5F5",
-              border: "1px solid #DDD",
-              borderRadius: 3,
-              padding: "6px 8px",
+              background: t.color.field,
+              border: `1px solid ${t.color.dividerSoft}`,
+              borderRadius: 6,
+              padding: "8px 10px",
               marginTop: 8,
               font: "inherit",
-              outlineColor: "#0D99FF",
+              outlineColor: t.color.accent,
             }}
           />
         )}
       </header>
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
         <>
-            <div style={{ padding: "6px 8px" }}>
+            <div style={{ padding: "8px" }}>
               {props.doc.pages.map((page) => (
                 <div
                   key={page.id}
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    height: 28,
-                    borderRadius: 4,
+                    height: 32,
+                    borderRadius: 6,
                     padding: "0 8px",
                     gap: 8,
                     background:
-                      props.pageId === page.id ? "#F0F0F0" : "transparent",
+                      props.pageId === page.id ? t.color.field : "transparent",
                   }}
                 >
                   <span
-                    style={{ width: 14, display: "grid", placeItems: "center" }}
+                    style={{ width: 16, display: "grid", placeItems: "center" }}
                   >
                     {props.pageId === page.id && (
                       <Icon name="check" size={12} />
@@ -220,6 +226,8 @@ export function DesignSidebar(props: SidebarProps) {
                     <button
                       type="button"
                       aria-label={`Open page ${page.name}`}
+                      title={page.name}
+                      className="design-sidebar-name"
                       aria-current={
                         props.pageId === page.id ? "page" : undefined
                       }
@@ -236,14 +244,14 @@ export function DesignSidebar(props: SidebarProps) {
             <div
               style={{
                 ...sectionTitle,
-                borderTop: "1px solid #E6E6E6",
+                borderTop: `1px solid ${t.color.dividerSoft}`,
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
               }}
             >
               Layers
-              <span style={{ color: "#999", fontSize: 10, fontWeight: 400 }}>
+              <span style={{ color: t.color.textMuted, fontSize: 11, fontWeight: 400 }}>
                 {rows.length || ""}
               </span>
             </div>
@@ -260,16 +268,20 @@ export function DesignSidebar(props: SidebarProps) {
                   key={layer.id}
                   onMouseEnter={() => setHovered(layer.id)}
                   onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(layer.id)}
+                  onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHovered(null); }}
                   style={{
                     display: "flex",
                     alignItems: "center",
                     gap: 6,
-                    height: props.narrow ? 38 : 28,
-                    padding: `0 8px 0 ${4 + depth * 16}px`,
+                    height: props.narrow ? 40 : 32,
+                    margin: "0 4px",
+                    borderRadius: 5,
+                    padding: `0 4px 0 ${4 + depth * 16}px`,
                     background: selected
-                      ? "#E5F4FF"
+                      ? t.color.accentSoft
                       : hovered === layer.id
-                        ? "#F5F5F5"
+                        ? t.color.hover
                         : "transparent",
                     boxSizing: "border-box",
                     opacity: layer.visible ? 1 : 0.5,
@@ -279,12 +291,15 @@ export function DesignSidebar(props: SidebarProps) {
                     <button
                       type="button"
                       aria-label={`${collapsed.has(layer.id) ? "Expand" : "Collapse"} ${layer.name}`}
+                      aria-expanded={!collapsed.has(layer.id)}
+                      title={`${collapsed.has(layer.id) ? "Expand" : "Collapse"} ${layer.name}`}
+                      className="design-sidebar-icon"
                       onClick={() => toggle(layer.id)}
                       style={{ ...iconButton, width: 16, flexShrink: 0 }}
                     >
                       <Icon
                         name={collapsed.has(layer.id) ? "chevR" : "chevD"}
-                        size={10}
+                        size={12}
                       />
                     </button>
                   ) : (
@@ -292,8 +307,8 @@ export function DesignSidebar(props: SidebarProps) {
                   )}
                   <Icon
                     name={iconFor(layer)}
-                    size={14}
-                    color={selected ? "#007BE5" : "#666"}
+                    size={16}
+                    color={layer.component ? "#8050C6" : selected ? t.color.accentText : t.color.textSecondary}
                   />
                   {renaming === layer.id ? (
                     renameInput(layer.id, layer.name)
@@ -301,12 +316,14 @@ export function DesignSidebar(props: SidebarProps) {
                     <button
                       type="button"
                       aria-label={`Select layer ${layer.name}`}
+                      title={layer.name}
+                      className="design-sidebar-name"
                       aria-pressed={selected}
                       onClick={(e) => props.select(layer.id, e.shiftKey)}
                       onDoubleClick={() => rename(layer.id, layer.name)}
                       style={{
                         ...nameButton,
-                        fontWeight: layer.type === "frame" ? 600 : 400,
+                        fontWeight: layer.type === "frame" ? 500 : 400,
                       }}
                     >
                       {layer.name}
@@ -316,41 +333,43 @@ export function DesignSidebar(props: SidebarProps) {
                     type="button"
                     aria-label={`${layer.visible ? "Hide" : "Show"} ${layer.name}`}
                     title={`${layer.visible ? "Hide" : "Show"} layer`}
+                    className="design-sidebar-icon"
                     onFocus={() => setHovered(layer.id)}
                     onClick={() =>
                       props.update(layer.id, { visible: !layer.visible })
                     }
                     style={{
                       ...iconButton,
-                      width: props.narrow ? 32 : 16,
-                      height: props.narrow ? 34 : iconButton.height,
+                      width: props.narrow ? 32 : 24,
+                      height: props.narrow ? 32 : 24,
                       opacity: actionsVisible ? 1 : 0,
                     }}
                   >
-                    <Icon name={layer.visible ? "eye" : "eyeOff"} size={12} />
+                    <Icon name={layer.visible ? "eye" : "eyeOff"} size={16} />
                   </button>
                   <button
                     type="button"
                     aria-label={`${layer.locked ? "Unlock" : "Lock"} ${layer.name}`}
                     title={`${layer.locked ? "Unlock" : "Lock"} layer`}
+                    className="design-sidebar-icon"
                     onFocus={() => setHovered(layer.id)}
                     onClick={() =>
                       props.update(layer.id, { locked: !layer.locked })
                     }
                     style={{
                       ...iconButton,
-                      width: props.narrow ? 32 : 16,
-                      height: props.narrow ? 34 : iconButton.height,
+                      width: props.narrow ? 32 : 24,
+                      height: props.narrow ? 32 : 24,
                       opacity: actionsVisible ? 1 : 0,
                     }}
                   >
-                    <Icon name={layer.locked ? "lock" : "unlock"} size={11} />
+                    <Icon name={layer.locked ? "lock" : "unlock"} size={16} />
                   </button>
                 </div>
               );
             })}
             {!rows.length && (
-              <p style={{ padding: "0 12px", color: "#999", fontSize: 11 }}>
+              <p style={{ padding: "4px 12px", color: t.color.textMuted, fontSize: 12, lineHeight: "18px" }}>
                 {query
                   ? "No matching layers"
                   : "Create a frame, shape, or text"}
@@ -421,13 +440,13 @@ const iconButton: CSSProperties = {
   border: 0,
   background: "transparent",
   padding: 0,
-  width: 24,
-  height: 24,
+  width: 32,
+  height: 32,
   display: "grid",
   placeItems: "center",
   cursor: "pointer",
-  color: "#666",
-  borderRadius: 4,
+  color: t.color.textSecondary,
+  borderRadius: 6,
   flexShrink: 0,
 };
 const nameButton: CSSProperties = {
@@ -447,8 +466,8 @@ const nameButton: CSSProperties = {
 };
 const sectionTitle: CSSProperties = {
   padding: "8px 12px",
-  minHeight: 20,
+  minHeight: 24,
   fontFamily: "Inter, sans-serif",
   fontWeight: 600,
-  fontSize: 11,
+  fontSize: 12,
 };
