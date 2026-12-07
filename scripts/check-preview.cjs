@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const vite = path.join(root, 'node_modules/vite/bin/vite.js');
-const browserCheck = path.join(__dirname, 'check-web-pages.cjs');
+const browserChecks = ['check-web-pages.cjs', 'check-animation-workflows-web.cjs', 'check-design-workflows-web.cjs', 'check-components-web.cjs'];
 const host = '127.0.0.1';
 const readyTimeout = 20_000;
 let server;
@@ -104,12 +104,18 @@ async function main() {
     await waitUntilReady(url);
     if (interrupted) throw new Error(`Interrupted by ${interrupted}.`);
     console.log(`Running browser regression against ${url}`);
-    browser = spawn(process.execPath, [browserCheck], {
-      cwd: root,
-      env: { ...process.env, URL: url },
-      stdio: 'inherit',
-    });
-    exitCode = await waitForExit(browser);
+    exitCode = 0;
+    for (const check of browserChecks) {
+      console.log(`Browser suite: ${check}`);
+      browser = spawn(process.execPath, [path.join(__dirname, check)], {
+        cwd: root,
+        env: { ...process.env, URL: url },
+        stdio: 'inherit',
+      });
+      const result = await waitForExit(browser);
+      if (result !== 0) exitCode = 1;
+      if (interrupted || serverExit || serverError) break;
+    }
     if (serverError) throw serverError;
     if (serverExit && !interrupted) {
       throw new Error(`Vite preview exited during browser checks (${serverExit.signal || serverExit.code}).`);

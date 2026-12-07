@@ -1,5 +1,32 @@
 # QA Report
 
+## Precision and animation workflows — December 7, 2026
+
+Verified the production React/Vite build at its `/unwrittenstudio/` hosting path in Chromium. [Actions run 47748569896](https://github.com/palcchi/unwrittenstudio/actions/runs/47748569896) passed on implementation commit `852a37af9eb31d55b1dfc675f67924ea429766b1`. The later documentation-only update records these results.
+
+Local and CI lint, typecheck, all seven domain groups, and production build passed. The browser runner exercised four independent suites against one production preview server, retained failure/success captures, and returned their combined status.
+
+| Workflow | Verified result |
+|---|---|
+| Shared canvas and navigation | Two frames remain on one page, source selection preserves the camera, negative-coordinate pan clips only at the viewport, and Space-drag returns without changing artwork. Design/Motion retain the page view and per-composition playhead. Hash-route reloads and missing-project recovery pass. |
+| Shared editing history | A Design geometry edit and a Motion static-value edit can be undone and redone in order from either workspace. Source geometry and IDs remain intact. |
+| Static/manual/auto-key | A static edit creates no track; an explicit diamond starts a track; animated properties record at the playhead; Auto-key starts a previously static property. Editing the same frame preserves its ID and easing. Starting a field edit pauses playback. |
+| Selection safety | Choosing a different Design source before returning to Motion clears unrelated remembered key selection. Delete does not affect keys on the previous source. |
+| Timeline | Shift and marquee selection, multi-key retiming, relative spacing, frame snapping, one-step undo, Escape/Ctrl+Z cancellation, keyboard nudging, copy/paste, and deletion pass. |
+| Curves | Presets, pointer-handle editing and numeric handle inputs update the evaluated graph. A multi-event gesture is one undo step; Escape restores the curve. Making a property static retains its evaluated value and can be undone. Loop off stops at the end. |
+| Multi-selection and precision | Mixed geometry/fill values render correctly. Shared fill preserves rich text. A painted alignment guide corresponds to saved snapped geometry. Alt bypass, pointer cancellation, and gesture undo pass. |
+| Auto layout | Gap/padding, Hug/Fill constraints, disabled managed fields, one-step undo, removal preserving geometry, and persistence after reload pass. |
+| Components | Main/instance creation, source text/style/geometry propagation, local overrides, repeated child-drag previews, Escape restoring the baseline, reset, component-aware duplication, detach, shared undo/redo, and reload pass. |
+| Export and persistence | Existing frame SVG download, page membership, finite numeric edits, inherited visibility/locks, layout/component metadata and stable Motion source IDs remain covered. |
+
+The existing canvas suite and Design/component workflow suites used 1440 × 900. The animation workflow suite used 1440 × 1000. The suites completed without page exceptions or console errors. Current artifact screenshots include shared Design/Motion frames, Mixed values, snapping, auto-layout sizing, components, timeline, and curve editing; their archive is attached to the run. Shared Motion, curve, component, and auto-layout screenshots were visually inspected.
+
+The initial browser run exposed a Space-drag regression when a sidebar button retained focus. Restoring canvas Space handling fixed it. Browser assertions were also corrected to check actual selection rather than an unsupported legacy ARIA mapping, painted SVG strokes rather than zero-width line boxes, and atomically measured post-fit pointer targets. Shared controls now provide direct web ARIA selected/pressed/expanded states. The final run includes all of these corrections.
+
+Reproduce with `npm run lint`, `npm run typecheck`, `npm run test:domain`, `VITE_BASE_PATH=/unwrittenstudio/ npm run build`, and `VITE_BASE_PATH=/unwrittenstudio/ npm run test:preview` after installing Chromium through Playwright. The browser fixtures use isolated contexts and do not modify a user's browser projects. The feature guide and current boundaries are in [EDITOR_WORKSPACE.md](./EDITOR_WORKSPACE.md).
+
+The entries below describe historical builds and their original test environments.
+
 ## Pages and shared canvas — December 6, 2026
 
 Tested the actual web application in Chromium, including the exported production build. The current target is web.

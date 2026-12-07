@@ -1,26 +1,98 @@
-# Working with frames in Design and Motion
+# Editing in Design and Motion
 
-A page is the shared workspace. Frames keep their positions on that page in both Design and Motion. A Motion composition references its source Design frame; it does not create a detached copy of the artwork.
+A page is the shared workspace. Frames keep their page positions in both Design and Motion. A Motion composition references its source Design frame, and its tracks reference source layers by stable ID.
 
-## Editor layout
+## Workspace and navigation
 
-- A flat header contains project navigation, menus, Design/Motion tabs, and the primary export action.
-- The Design sidebar contains pages and layers. Drawing tools and frame presets are available in the bottom toolbar, with no second Tools panel.
-- The canvas uses a plain surface and new pages default to white. Existing page colors and artwork fills are retained; the canvas color field always shows the saved value.
-- Sidebars meet the canvas directly, without floating card margins. Panning moves the page beneath the viewport; content outside the visible viewport is naturally hidden, and reappears when panned back. Panning does not modify layer geometry.
+The flat header contains project navigation, menus, Design/Motion tabs, undo/redo, and export. The Design sidebar contains pages and layers; drawing tools and frame presets live in the bottom toolbar. Sidebars meet the canvas directly. New pages have a plain white background; existing page colors and artwork fills are retained.
 
-## Motion on the same page
+Panning moves the page within the viewport without changing layer geometry. Wheel pan, Space-drag, pointer-centered zoom, Fit page, and Fit selection keep surrounding frames accessible. Motion shows neighboring frames in their Design state while the active frame supplies the composition, playhead, inspector, and timeline. Opening an unanimated frame creates its composition once.
 
-Motion shows the other frames on the current page while the selected frame supplies the active composition and timeline. Other frames remain visible in their Design state. Clicking a frame selects its composition; a composition is created once if the frame has not been animated before.
+The active frame evaluates its animation at the playhead. Static children remain visible. Text, fills, hierarchy, clipping, and ordering use the same source artwork as Design; saved Motion overrides remain in effect.
 
-The active frame is outlined and named. Its tracked layers use the animation evaluator at the playhead. Source content without an animation track remains part of the frame. Frame fills, source text sizing, ordering, and static children are kept consistent with Design. Explicit saved animation overrides are retained.
+## Selecting and arranging artwork
 
-Use the frame or layer list to select content, and the timeline to change the playhead. Fit page shows the surrounding work; fit active frame provides a closer view without changing the document. Wheel pan, Space-drag, and pointer-centered zoom work on the page canvas.
+Shift-click layers to extend or reduce a selection. Shared inspector fields show **Mixed** when selected values differ. Changing a shared field applies it to editable selected layers; inherited locks are respected. A heterogeneous selection does not expose one layer's text content as the entire selection's content. Shared fill edits preserve each layer's text and typography.
 
-## Working position and saved data
+Dragging and resizing show alignment guides near other visible objects. Snapping uses a screen-space threshold so its sensitivity follows zoom. Hold Alt/Option to move or resize freely. Escape or pointer cancellation restores the gesture's starting geometry. Moving selected ancestors carries their descendants without moving them twice.
 
-The current page viewport and source-layer selection are shared between Design and Motion. Each composition's playhead is remembered while the application remains open. These are transient editor settings, kept separately from project backups and the saved document schema. A full reload restores the page/frame route and saved document, then fits the canvas again.
+### Auto layout
 
-Design and Motion still have their own editing history. This change does not introduce a shared cross-workspace undo stack, collaboration, a new renderer, or new export formats.
+Select one frame or group and choose **Add auto layout**. Set Horizontal or Vertical, gap, padding on each side, and Start/Center/End cross-axis alignment. Visible children flow in document order. Hidden children leave no space; locked children still follow changes to their parent's layout.
 
-Projects continue to save locally in the browser with JSON backup/import. A GitHub Pages link opens the editor; it does not upload or share a user's saved projects.
+| Sizing | Behavior |
+|---|---|
+| Fixed | Keep the current explicit dimension; edit its size field. |
+| Hug contents | Compute a container dimension from its visible children, gaps, and padding. |
+| Fill container | Allocate a child's dimension from a fixed parent axis. Multiple children filling the flow axis share the available space. |
+
+Hug and Fill cannot depend on each other on the same axis. Changing a parent axis to Hug converts incompatible child Fill settings to Fixed. A nested auto-layout container using Fill has its own corresponding axis set to Fixed. Managed position and size fields are read-only, and unavailable resize handles are hidden.
+
+Nested containers are measured from their children before Fill space is allocated. **Remove auto layout** preserves the resulting positions and dimensions. Reflow is saved as ordinary Design geometry, so Motion and export use the same positions and frame sizes.
+
+This implementation supports one-dimensional stacks. It has no wrap, grid, absolute-position exception, or intrinsic text measurement. Layout uses local boxes and preserves rotation/scale. Fixed-size children can overflow insufficient space; a frame's Clip content setting controls visibility.
+
+### Reusable components
+
+Select artwork and choose **Make component**, then **Insert instance**. A main component supplies its linked instances within the same file. Existing instance layers keep stable IDs as the main changes.
+
+Edit an instance field, such as text, fill, or size, to retain a local override. Other fields continue to follow the main. **Go to main component** selects the source. **Reset overrides** resets the selected instance's overrides, including when a child is selected, while keeping its canvas placement. **Detach instance** keeps its current artwork and IDs and removes that instance's source link; nested instances retain their own links.
+
+The instance's structure follows the main. Adding, deleting, reparenting, or reordering its internal layers detaches the affected instance to preserve the structural edit. Deleting a main detaches its instances without deleting their artwork. This is a local main/instance model; variants, component properties, and shared libraries are not implemented.
+
+## Setting values and animating
+
+With **Auto-key off**, editing a property with no keyframes saves a static Motion value. It leaves the Design source unchanged and applies at every time. **Use Design value** removes that static override.
+
+Use a property's diamond or **Add keyframe** to record a value at the playhead. Once that property has keys, later value edits update or add a key at the playhead, even when Auto-key is off. **Auto-key on** also starts animation for previously static properties. Existing keys retain their IDs and easing when their values change.
+
+**Make property static** evaluates the selected property at the current time, removes its track, and retains that visible value as a static override. Undo restores the removed track. It affects that property only.
+
+### Timeline selection and timing
+
+Expand a layer to reveal its animated properties; a collapsed layer groups keys at the same time. Click a key to select it and move the playhead. Shift-click toggles selection, and dragging a box through lanes selects multiple keys. Dragging selected keys preserves their relative timing and stays within the composition duration.
+
+**Snap on** quantizes the dragged anchor to the composition frame rate and offers nearby keys, the playhead, and duration boundaries as targets. **Snap off** allows fractional times. Dropping or pasting keys onto occupied times replaces the existing keys on those same properties; undo restores the previous state.
+
+These shortcuts apply while the timeline has focus:
+
+| Shortcut | Action |
+|---|---|
+| Ctrl/Cmd+A | Select all timeline keys. |
+| Ctrl/Cmd+C, X, V | Copy, cut, or paste keys at the playhead. |
+| Ctrl/Cmd+D | Duplicate the selection one frame later, within the available duration. |
+| Delete/Backspace | Delete selected editable keys. |
+| Left/Right | Move the playhead one frame; Shift changes the step to ten frames. |
+| Alt/Option+Left/Right | Move selected keys one frame; add Shift for ten frames. |
+| F9 | Apply ease-in-out to selected keys. |
+| Escape | Cancel an active drag, or clear the key selection. |
+
+The keyframe clipboard is internal to the running editor. A selection from one layer can paste onto the selected destination layer. A selection spanning layers retains its matching destinations; missing or locked destinations are skipped. Copies keep their relative timing, values, and easing and receive new key IDs. A selection longer than the destination composition is rejected.
+
+### Animation curves
+
+Select one key and open **Animation curve**. The value graph samples the same evaluator used by playback and export, including Hold jumps and Bézier overshoot. **Segment easing** controls the transition from the selected key to the next key. The final key has no outgoing segment; use **Edit previous transition** to edit its incoming transition.
+
+Choose Bézier to use a preset, drag its two handles, or edit their numeric values. Focused handles support arrow-key adjustment; Shift makes a larger adjustment. X handles stay within 0–1, and Y handles permit bounded overshoot. Escape cancels the active curve gesture. For several selected keys, the inspector offers a shared easing change.
+
+## Undo, saved projects, and session state
+
+Each project has **one editing history across Design and Motion** for the current application session. Switching workspaces does not clear it. A completed canvas drag, timeline drag, curve gesture, or numeric editing session produces one undo step. Layout reflow, component propagation, and Design-to-Motion synchronization belong to the same source edit. Merely opening a composition, selecting content, scrubbing, or moving the viewport does not add an undo step.
+
+Projects save locally in browser storage. Version-2 JSON backups retain layer/frame IDs, Motion source links, keyframes, static Motion values, and the optional `autoLayout`, `layoutSizing`, and `component` metadata. Existing documents without these fields remain valid. Replacing an imported project clears its previous editing history.
+
+Undo/redo stacks, viewport, selections, per-composition playheads, Auto-key state, and the internal keyframe clipboard are session state. They are absent from saved project JSON. A full reload restores the saved document and page/frame route, fits the canvas, and starts fresh editing history. A GitHub Pages URL opens the editor; saved projects remain local to the browser origin. Use JSON backup/import when moving work between origins or devices.
+
+## Export and backup
+
+The export dialog distinguishes three outputs:
+
+| Output | What it contains |
+|---|---|
+| Still image: SVG, PNG, JPEG | The selected Design frame, or the active Motion frame evaluated at the displayed playhead, at its full dimensions. |
+| Animation: Animated GIF | The composition duration, limited to 15 FPS and a maximum longest side of 640 pixels. The dialog shows the actual output size and rate. |
+| Backup in Projects | Editable project JSON for local backup and import, including optional layout/component metadata and animation data. |
+
+Video encoding, audio/video tracks, masks, production 3D shading, and collaborative editing are not provided by these workflows. Saved camera/light controls do not imply a complete 3D renderer.
+
+Implementation contracts are in the [shared history store](../src/domain/commands/projectHistory.ts), [layout normalizer](../src/domain/design/layout.ts), [component synchronization](../src/domain/design/components.ts), [timeline operations](../src/domain/timeline/keyframes.ts), and [animation evaluator](../src/domain/animation/evaluate.ts). See [ROADMAP.md](./ROADMAP.md) for current scope and [WEB_MIGRATION.md](./WEB_MIGRATION.md) for hosting and storage details.

@@ -31,6 +31,8 @@ export type MotionLayer = {
   visible: boolean; locked: boolean; orphaned: boolean; // orphaned = source deleted; keyframes kept
   is3D: boolean; // Classic 3D switch
   properties: AnimatedProperty[];
+  /** Static Motion values. Missing entries stay linked to the Design source. */
+  baseValues?: Partial<Record<AnimatableProperty, number>>;
   textOverride?: string;
   fillOverride?: string;
   parentId?: string | null; // MotionLayer id of the parent (AE parenting, position inheritance)
@@ -80,7 +82,8 @@ export const findProp = (l: MotionLayer, p: AnimatableProperty) => l.properties.
 export function upsertKeyframe(l: MotionLayer, property: AnimatableProperty, time: number, value: number, interpolation: Interpolation = 'ease-in-out', frameRate = 30, bezier?: BezierHandles): MotionLayer {
   const t = frameToSeconds(secondsToFrame(time, frameRate), frameRate);
   const prop = findProp(l, property);
-  const kf: Keyframe = { id: createId('kf'), time: t, value, interpolation, ...(interpolation === 'bezier' && bezier ? { bezier } : {}) };
+  const existing = prop?.keyframes.find(k => Math.abs(k.time - t) <= 0.5 / Math.max(1, frameRate));
+  const kf: Keyframe = { id: existing?.id ?? createId('kf'), time: t, value, interpolation, ...(interpolation === 'bezier' && bezier ? { bezier } : {}) };
   if (!prop) return { ...l, properties: [...l.properties, { property, keyframes: [kf] }] };
   const keyframes = [...prop.keyframes.filter((k) => Math.abs(k.time - t) > 0.5 / Math.max(1, frameRate)), kf].sort((a, b) => a.time - b.time);
   return { ...l, properties: l.properties.map((a) => (a.property === property ? { ...a, keyframes } : a)) };
