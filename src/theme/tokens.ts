@@ -1,10 +1,10 @@
 // Neutral editor surfaces and interaction colors.
 export const tokens = {
   color: {
-    app: '#F0F0F0',
+    app: '#FFFFFF',
     panel: '#FFFFFF',
-    sidebar: '#F8F8F8',
-    canvas: '#F5F5F5',
+    sidebar: '#FFFFFF',
+    canvas: '#FFFFFF',
     divider: '#E4E4E4',
     dividerSoft: '#ECECEC',
     text: '#171717',
@@ -52,14 +52,14 @@ export const tokens = {
     leftPanel: 240,
     rail: 240,
     rightPanel: 296,
-    radiusField: 8,
-    radiusButton: 8,
-    radiusCard: 12,
+    radiusField: 3,
+    radiusButton: 3,
+    radiusCard: 0,
   },
   shadow: {
-    panel: '0 2px 6px rgba(23, 23, 23, 0.06)',
-    dock: '0 4px 14px rgba(23, 23, 23, 0.12)',
-    raised: '0 1px 3px rgba(23, 23, 23, 0.12)',
+    panel: 'none',
+    dock: 'none',
+    raised: 'none',
   },
   space: {
     xs: 4,

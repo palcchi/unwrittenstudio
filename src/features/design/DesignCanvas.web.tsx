@@ -89,9 +89,14 @@ export function DesignCanvas(props: CanvasProps) {
         width: entry.contentRect.width,
         height: entry.contentRect.height,
       });
-      if (!measured && entry.contentRect.width > 0) {
+      if (
+        !measured &&
+        entry.contentRect.width > 0 &&
+        entry.contentRect.height > 0
+      ) {
         measured = true;
-        fit(current.current, root.current);
+        if (current.current.initialFit !== false)
+          fit(current.current, root.current);
       }
     });
     if (root.current) observer.observe(root.current);
@@ -562,6 +567,8 @@ export function DesignCanvas(props: CanvasProps) {
       }}
       style={{
         flex: 1,
+        width: "100%",
+        minWidth: 0,
         minHeight: 0,
         position: "relative",
         overflow: "hidden",
@@ -577,11 +584,15 @@ export function DesignCanvas(props: CanvasProps) {
       }}
     >
       <div
+        data-canvas-stage="design"
         style={{
           position: "absolute",
-          left: origin.x,
-          top: origin.y,
-          transform: `scale(${scale})`,
+          inset: 0,
+          // The world plane must remain unbounded. A viewport-sized plane also
+          // avoids a zero-size transformed containing block for clipped frames
+          // when the camera crosses negative coordinates.
+          overflow: "visible",
+          transform: `translate(${origin.x}px, ${origin.y}px) scale(${scale})`,
           transformOrigin: "0 0",
         }}
       >

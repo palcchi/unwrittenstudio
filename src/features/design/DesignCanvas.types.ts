@@ -31,5 +31,7 @@ export type CanvasProps = {
   ) => void;
   fitSelectionRequest?: number;
   fitPageRequest?: number;
+  /** Skip the first automatic fit when restoring an existing page viewport. */
+  initialFit?: boolean;
   fallback: ReactNode;
 };

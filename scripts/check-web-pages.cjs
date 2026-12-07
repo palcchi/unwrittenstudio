@@ -1,4 +1,5 @@
 // Use the installed Playwright runtime, with optional host runtime overrides.
+/* global document */ // The evaluate/waitForFunction callbacks execute in Chromium.
 const { chromium } = require(
   process.env.PLAYWRIGHT_MODULE || "playwright",
 );
@@ -42,6 +43,52 @@ const appRoute = (url) =>
     await p.mouse.up();
     await p.waitForTimeout(80);
   };
+  // Compare the camera in viewport coordinates, not absolute screen positions:
+  // Motion has a shorter canvas because its timeline occupies the bottom area.
+  const camera = async (viewportLabel, frameLabel) => {
+    const viewport = await f(viewportLabel).boundingBox();
+    const frame = await f(frameLabel).boundingBox();
+    assert.ok(viewport && frame, "canvas and source frame are rendered");
+    return {
+      width: frame.width,
+      height: frame.height,
+      x: frame.x - viewport.x - viewport.width / 2,
+      y: frame.y - viewport.y - viewport.height / 2,
+    };
+  };
+  const expectCamera = async (viewportLabel, frameLabel, expected) => {
+    await p.waitForFunction(({ viewportLabel, frameLabel, expected }) => {
+      const find = (label) => document.querySelector(`[aria-label=${JSON.stringify(label)}]`);
+      const viewport = find(viewportLabel)?.getBoundingClientRect();
+      const frame = find(frameLabel)?.getBoundingClientRect();
+      if (!viewport || !frame) return false;
+      const actual = {
+        width: frame.width,
+        height: frame.height,
+        x: frame.x - viewport.x - viewport.width / 2,
+        y: frame.y - viewport.y - viewport.height / 2,
+      };
+      return Object.keys(expected).every(key => Math.abs(actual[key] - expected[key]) < 1);
+    }, { viewportLabel, frameLabel, expected });
+  };
+  const expectFrameVisible = async (viewportLabel, frameLabel) => {
+    const viewport = await f(viewportLabel).boundingBox();
+    const frame = await f(frameLabel).boundingBox();
+    assert.ok(viewport && frame);
+    assert.ok(frame.x + frame.width > viewport.x && frame.x < viewport.x + viewport.width);
+    assert.ok(frame.y + frame.height > viewport.y && frame.y < viewport.y + viewport.height);
+  };
+  const panDesign = async (dx, dy) => {
+    const canvas = await f("Design canvas").boundingBox();
+    const x = canvas.x + canvas.width * 0.6;
+    const y = canvas.y + canvas.height * 0.6;
+    await p.keyboard.down("Space");
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(x + dx, y + dy, { steps: 8 });
+    await p.mouse.up();
+    await p.keyboard.up("Space");
+  };
   try {
     await p.goto(process.env.URL || "http://localhost:8081");
     const hostingPath = new URL(p.url()).pathname;
@@ -54,7 +101,7 @@ const appRoute = (url) =>
     );
     assert.equal(new URL(p.url()).pathname, hostingPath);
     await draw("f", 80, 100, 300, 220);
-    await draw("f", 460, 100, 300, 220);
+    await draw("f", 460, 100, 260, 180);
     let project = await saved();
     let frames = project.design.layers.filter((l) => l.type === "frame");
     assert.equal(frames.length, 2);
@@ -67,6 +114,28 @@ const appRoute = (url) =>
     await f("Select layer Frame 2").click();
     assert.deepEqual(await f("Frame 2 canvas").boundingBox(), pos2);
     console.log("two frames share one page and selection never changes camera");
+    assert.equal(await p.getByRole("tab", { name: "Tools", exact: true }).count(), 0);
+
+    const panSnapshot = (await saved()).design;
+    const canvasBeforePan = await f("Design canvas").boundingBox();
+    const frameBeforePan = await f("Frame 1 canvas").boundingBox();
+    const cameraBeforePan = await camera("Design canvas", "Frame 1 canvas");
+    const dx = canvasBeforePan.x - frameBeforePan.width * 0.35 - frameBeforePan.x;
+    const dy = canvasBeforePan.y - frameBeforePan.height * 0.25 - frameBeforePan.y;
+    await panDesign(dx, dy);
+    await expectCamera("Design canvas", "Frame 1 canvas", {
+      ...cameraBeforePan, x: cameraBeforePan.x + dx, y: cameraBeforePan.y + dy,
+    });
+    const clippedFrame = await f("Frame 1 canvas").boundingBox();
+    assert.ok(clippedFrame.x < canvasBeforePan.x && clippedFrame.y < canvasBeforePan.y);
+    const visibleHit = await p.evaluate(({ x, y }) =>
+      document.elementFromPoint(x, y)?.closest("[data-layer-id]")?.getAttribute("data-layer-id"),
+    { x: canvasBeforePan.x + 12, y: canvasBeforePan.y + 12 });
+    assert.equal(visibleHit, frames[0].id, "a frame crossing the viewport edge stays hit-testable inside it");
+    await panDesign(-dx, -dy);
+    await expectCamera("Design canvas", "Frame 1 canvas", cameraBeforePan);
+    assert.deepEqual((await saved()).design, panSnapshot, "panning must not change source artwork");
+    console.log("pan crosses negative coordinates, clips only at viewport, and returns without changing artwork");
     await draw("r", 105, 130, 120, 70);
     project = await saved();
     let rect = project.design.layers.find((l) => l.type === "rectangle");
@@ -130,7 +199,8 @@ const appRoute = (url) =>
     await p.keyboard.press("Shift+1");
     const all1 = await f("Frame 1 canvas").boundingBox(),
       all2 = await f("Frame 2 canvas").boundingBox();
-    assert.ok(all1.x > 230 && all2.x + all2.width < 1165);
+    const fittedCanvas = await f("Design canvas").boundingBox();
+    assert.ok(all1.x > fittedCanvas.x && all2.x + all2.width < fittedCanvas.x + fittedCanvas.width);
     await f("Select layer Card").click();
     await p.screenshot({ path: path.join(artifacts, "pages-desktop.png") });
     await p.getByRole("button", { name: "File", exact: true }).click();
@@ -141,11 +211,93 @@ const appRoute = (url) =>
     ]);
     console.log("fit selection, fit page and frame SVG export");
     await p.getByRole("button", { name: "Close export", exact: true }).click();
-    await f("Select layer Frame 1").click();
+    await f("Select layer Card").click();
+    const designCamera = await camera("Design canvas", "Frame 1 canvas");
+    await p.screenshot({ path: path.join(artifacts, "shared-design.png") });
     await f("Open in Motion").click();
-    await f("Back to Design").waitFor();
+    await f("Motion canvas").waitFor();
     assert.equal(appRoute(p.url()).pathname, `/project/${project.id}/motion`);
     assert.equal(appRoute(p.url()).searchParams.get("frame"), frames[0].id);
+    await expectCamera("Motion canvas", "Frame 1 motion frame", designCamera);
+    await expectFrameVisible("Motion canvas", "Frame 1 motion frame");
+    await expectFrameVisible("Motion canvas", "Frame 2 motion frame");
+    assert.equal(await f("Select Card in preview").getAttribute("data-source-layer-id"), rect.id);
+    assert.equal(await f("Select Card in preview").getAttribute("data-selected"), "true");
+    for (let i = 0; i < 5; i++) await f("Next frame").click();
+    assert.match(await f("Current time").innerText(), /Frame\s+5\b/);
+    const firstFrameTime = await f("Current time").innerText();
+    const firstMotionCamera = await camera("Motion canvas", "Frame 1 motion frame");
+
+    await f("Edit motion for Frame 2").click();
+    await p.waitForURL(url => appRoute(url).searchParams.get("frame") === frames[1].id);
+    await f("Timeline for Frame 2").waitFor();
+    assert.equal(await f("Frame 2 motion frame").getAttribute("data-active-frame"), "true");
+    assert.equal(await f("Frame 1 motion frame").getAttribute("data-active-frame"), "false");
+    await expectCamera("Motion canvas", "Frame 1 motion frame", firstMotionCamera);
+    assert.match(await f("Current time").innerText(), /Frame\s+0\b/);
+    const compositions = (await saved()).compositions;
+    assert.equal(compositions.length, 2);
+    assert.equal(new Set(compositions.map(comp => comp.sourceFrameId)).size, 2);
+    for (const frame of frames) {
+      const composition = compositions.find(comp => comp.sourceFrameId === frame.id);
+      assert.ok(composition);
+      assert.equal(composition.width, frame.width);
+      assert.equal(composition.height, frame.height);
+    }
+
+    // A camera change made in Motion must also be present when returning to Design.
+    const motionViewport = await f("Motion canvas").boundingBox();
+    await p.mouse.move(motionViewport.x + motionViewport.width / 2, motionViewport.y + motionViewport.height / 2);
+    await p.mouse.wheel(24, 12);
+    await expectCamera("Motion canvas", "Frame 1 motion frame", {
+      ...firstMotionCamera, x: firstMotionCamera.x - 24, y: firstMotionCamera.y - 12,
+    });
+    const beforeSpacePan = await camera("Motion canvas", "Frame 1 motion frame");
+    const timeBeforeSpacePan = await f("Current time").innerText();
+    const sourceBeforeSpacePan = (await saved()).design;
+    const panFrame = await f("Frame 1 motion frame").boundingBox();
+    const panX = panFrame.x + panFrame.width / 2;
+    const panY = panFrame.y + panFrame.height / 2;
+    await f("Motion canvas").focus();
+    await p.keyboard.down("Space");
+    await p.mouse.move(panX, panY);
+    await p.mouse.down();
+    await p.mouse.move(panX + 36, panY + 18, { steps: 6 });
+    await p.mouse.up();
+    await p.keyboard.up("Space");
+    await expectCamera("Motion canvas", "Frame 1 motion frame", {
+      ...beforeSpacePan, x: beforeSpacePan.x + 36, y: beforeSpacePan.y + 18,
+    });
+    await f("Play").waitFor();
+    assert.equal(await f("Pause").count(), 0);
+    assert.equal(await f("Current time").innerText(), timeBeforeSpacePan);
+    assert.equal(appRoute(p.url()).searchParams.get("frame"), frames[1].id);
+    assert.deepEqual((await saved()).design, sourceBeforeSpacePan);
+    console.log("Space-drag pans Motion without playback, frame activation or source edits");
+    const movedCamera = await camera("Motion canvas", "Frame 1 motion frame");
+    await f("Back to Design").click();
+    await f("Design canvas").waitFor();
+    assert.equal(appRoute(p.url()).searchParams.get("frame"), frames[1].id);
+    assert.equal(await f("Select layer Frame 2").getAttribute("aria-pressed"), "true");
+    await expectCamera("Design canvas", "Frame 1 canvas", movedCamera);
+
+    await f("Select layer Card").click();
+    await f("Open in Motion").click();
+    await f("Timeline for Frame 1").waitFor();
+    await expectCamera("Motion canvas", "Frame 1 motion frame", movedCamera);
+    assert.equal(await f("Select Card in preview").getAttribute("data-selected"), "true");
+    assert.equal(await f("Current time").innerText(), firstFrameTime);
+    await p.screenshot({ path: path.join(artifacts, "shared-motion.png") });
+    await f("Back to Design").click();
+    await f("Select layer Card").waitFor();
+    assert.equal(await f("Select layer Card").getAttribute("aria-pressed"), "true");
+    await expectCamera("Design canvas", "Frame 1 canvas", movedCamera);
+    await f("Open in Motion").click();
+    await f("Timeline for Frame 1").waitFor();
+    assert.equal(await f("Current time").innerText(), firstFrameTime);
+    assert.equal((await saved()).compositions.length, 2, "mode changes reuse existing frame compositions");
+    console.log("Motion shares page frames, source selection, camera and per-frame playhead across mode changes");
+
     const motionUrl = p.url();
     await p.reload();
     await f("Back to Design").waitFor();
@@ -153,7 +305,7 @@ const appRoute = (url) =>
     assert.equal(new URL(p.url()).pathname, hostingPath);
     await f("Back to Design").click();
     await f("Frame 2 canvas").waitFor();
-    assert.equal((await saved()).compositions.length, 1);
+    assert.equal((await saved()).compositions.length, 2);
     assert.equal((await saved()).compositions[0].sourceFrameId, frames[0].id);
     await f("Open page Motion studies").click();
     await p.waitForURL(
@@ -163,13 +315,15 @@ const appRoute = (url) =>
     await f("Open page Motion studies").waitFor();
     assert.equal(await f("Frame 1 canvas").count(), 0);
     console.log("hash routes preserve frame, project and active page on editor reloads");
+    const originalPageBackground = (await saved()).design.pages[1].background;
+    const otherPageBackground = (await saved()).design.pages[0].background;
     await f("Design canvas").click({ position: { x: 2, y: 2 } });
     await f("Canvas color hex").fill("#ececf2");
     await f("Canvas color hex").blur();
     assert.equal((await saved()).design.pages[1].background, "#ececf2");
-    assert.equal((await saved()).design.pages[0].background, "#F5F5F5");
+    assert.equal((await saved()).design.pages[0].background, otherPageBackground);
     await p.keyboard.press("Control+z");
-    assert.equal((await saved()).design.pages[1].background, "#F5F5F5");
+    assert.equal((await saved()).design.pages[1].background, originalPageBackground);
     await p.keyboard.press("Control+y");
     assert.equal((await saved()).design.pages[1].background, "#ececf2");
     await f("New page").click();

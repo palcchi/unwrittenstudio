@@ -14,7 +14,7 @@ export const alignmentOptions: { value: Alignment; icon: IconName; label: string
 ];
 type Props = { canAlign?: boolean; inheritedLocked?: boolean; layer: DesignLayer; count: number; update: (patch: Partial<DesignLayer>, record?: boolean) => void;
   begin: () => void; end: () => void; align: (value: Alignment) => void; duplicate: () => void; remove: () => void; reorder: (dir: 1 | -1) => void };
-export function DesignInspector({ canAlign = true, inheritedLocked = false, layer, count, update, begin, end, align, duplicate, remove, reorder }: Props) {
+export function DesignInspector({ canAlign = true, inheritedLocked = false, layer, count, update, begin, end, align }: Props) {
   const disabled = layer.locked || inheritedLocked;
   const number = (key: keyof DesignLayer, value: number, label: string, prefix: string, min = -Infinity, max = Infinity) =>
     <PropertyField label={label} prefix={prefix} numeric value={value} disabled={disabled} onFocus={begin} onBlur={end}
@@ -45,7 +45,7 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
         <EditorButton key={option.value} label={option.label} icon={option.icon} iconOnly disabled={disabled || !canAlign} onPress={() => align(option.value)} />)}</View>
       <View style={ui.fieldRow}>{number('x', layer.x, 'Position X', 'X')}{number('y', layer.y, 'Position Y', 'Y')}</View>
       <View style={ui.fieldRow}>{number('rotation', layer.rotation, 'Rotation degrees', '°')}
-        <View style={[ui.row, { flex: 1, justifyContent: 'space-around', backgroundColor: t.color.field, borderRadius: 5 }]}>
+        <View style={[ui.row, { flex: 1, justifyContent: 'space-around' }]}>
           <EditorButton iconOnly icon="flipH" label="Flip horizontal" disabled={disabled} onPress={() => update({ scaleX: -layer.scaleX })} />
           <EditorButton iconOnly icon="flipV" label="Flip vertical" disabled={disabled} onPress={() => update({ scaleY: -layer.scaleY })} />
         </View></View>
@@ -82,21 +82,13 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
         leading={<ColorSwatch value={layer.stroke} label="Choose stroke color" disabled={disabled} begin={begin} end={end} change={stroke => update({ stroke }, false)} />} />
         {number('strokeWidth', layer.strokeWidth, 'Stroke width', 'Width', 0)}</View>
     </InspectorSection>
-    <InspectorSection title="Arrange">
-      <View style={s.arrange}><EditorButton label="Send back" icon="layers" disabled={disabled} onPress={() => reorder(-1)} />
-        <EditorButton label="Bring forward" icon="layers" disabled={disabled} onPress={() => reorder(1)} /></View>
-      <View style={s.arrange}><EditorButton label="Duplicate layer" icon="duplicate" onPress={duplicate} />
-        <EditorButton label={count > 1 ? 'Delete layers' : 'Delete layer'} icon="trash" disabled={disabled} onPress={remove} /></View>
-    </InspectorSection>
   </ScrollView>;
 }
 const s = StyleSheet.create({
-  alignment: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: t.color.field, borderRadius: t.layout.radiusField, padding: 2, marginBottom: 10 },
+  alignment: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   visibility: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   visibilityControl: { width: 82 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6 },
-  label: { fontSize: 12, color: t.color.text }, font: { backgroundColor: t.color.field, borderRadius: 5, padding: 10, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between' },
-  textContent: { backgroundColor: t.color.field, borderRadius: 5, padding: 12, fontSize: 12, marginTop: 10, minHeight: 72, color: t.color.text },
-  swatch: { width: 28, height: 28, borderRadius: 6, borderWidth: 1, borderColor: t.color.divider },
-  arrange: { flexDirection: 'row', justifyContent: 'space-between' },
+  label: { fontSize: 12, color: t.color.text }, font: { paddingVertical: 4, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between' },
+  textContent: { backgroundColor: t.color.field, borderRadius: 3, padding: 8, fontSize: 12, marginTop: 8, minHeight: 64, color: t.color.text },
 });

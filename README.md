@@ -6,14 +6,16 @@ Unwritten Studio is a local-first design and motion editor focused on desktop we
 
 1. Choose **New project**. It starts with an empty Page 1. Choose **Frame** to draw a frame, or use **File → New frame**. The example project on the home screen is also available to explore.
 2. In **Design**, open **Shape tools** and choose Rectangle, Ellipse or Line, or choose **Add Text**, then drag on the canvas to draw it inside the frame. Select the layer and use the inspector to set its size and position. On a phone, the layer and inspector buttons are in the top toolbar.
-3. Choose **Motion**. In the inspector, edit the selected layer’s **Position X** value at the playhead. Move forward in the timeline and enter a different value. Press **Play** to see the movement.
+3. Choose **Motion**. The same page stays visible, including neighboring frames. The active frame supplies the composition and timeline; click another frame to work on its animation. In the inspector, edit the selected layer’s **Position X** value at the playhead. Move forward in the timeline and enter a different value. Press **Play** to see the movement.
 4. Use **Export** for the current frame. Web supports SVG, PNG, JPEG and animated GIF. The projects screen can export a JSON backup that can be imported later.
 
 To make a tap-through prototype, add a second frame in Design. Select a layer on the first frame, open **Prototype**, choose a destination, then select **Preview prototype**.
 
-The bottom toolbar groups Select/Pan and the shape tools. Its zoom dropdown provides Fit frame and Fit selection. The top menus expose File, Edit, View and Arrange operations.
+The flat left sidebar contains pages and layers. Drawing tools and frame presets live in the bottom toolbar; the zoom dropdown provides Fit page and Fit selection. The top menus expose File, Edit, View and Arrange operations. Editor panels use a plain white surface and thin separators.
 
-Hold **Space** to pan. Use **Ctrl/Cmd + wheel** to zoom around the pointer, **Shift-click** to extend selection, and **Shift+1 / Shift+2** to fit the frame or selection. Double-click text to edit it on the canvas.
+Hold **Space** to pan. Use **Ctrl/Cmd + wheel** to zoom around the pointer, **Shift-click** to extend selection, and **Shift+1 / Shift+2** to fit the page or selection. Double-click text to edit it on the Design canvas. Design and Motion retain the page viewport and selected source layer during a mode switch, and Motion retains each composition's playhead during the current browser session.
+
+See [Working with frames in Design and Motion](./docs/EDITOR_WORKSPACE.md) for the page canvas and navigation behavior.
 
 ## Development
 

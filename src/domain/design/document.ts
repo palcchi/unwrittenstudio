@@ -52,10 +52,10 @@ export function createLayer(type: LayerKind, n: number, parentId: string | null)
 }
 
 export function createDesignDocument(name = 'Untitled design'): DesignDocument {
-  const page = { id: createId('page'), name: 'Page 1', background: '#F5F5F5' };
+  const page = { id: createId('page'), name: 'Page 1', background: '#FFFFFF' };
   const frame: DesignLayer = { ...createLayer('frame', 1, null), id: 'frame-main', pageId: page.id, name: 'Hero Frame', width: 1920, height: 1080, fill: '#E5E5E5' };
   const mk = (p: Partial<DesignLayer> & { id: string; name: string; type: LayerKind }): DesignLayer => ({ parentId: frame.id, x: 0, y: 0, width: 100, height: 100, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1, visible: true, locked: false, fill: '#292830', stroke: '#292830', strokeWidth: 0, cornerRadius: 0, ...p });
-  return { id: createId('doc'), name, background: '#F5F5F5', schemaVersion: 2, pages: [page], layers: [
+  return { id: createId('doc'), name, background: '#FFFFFF', schemaVersion: 2, pages: [page], layers: [
     frame,
     mk({ id: 'layer-bg', name: 'Background', type: 'image', x: 0, y: 0, width: 1920, height: 1080, fill: '#E5E5E5' }),
     mk({ id: 'layer-caption', name: 'Caption', type: 'text', x: 0, y: 564, width: 1516, height: 50, fill: '#525252', text: 'A canvas for everything that comes next.', fontSize: 14, fontWeight: '400', textAlign: 'center', renderAtFitScale: true }),

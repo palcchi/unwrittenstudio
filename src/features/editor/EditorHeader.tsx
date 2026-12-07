@@ -42,7 +42,7 @@ export function EditorHeader({ project, mode, status, onHome, onSwitch, switchDi
       )}
       <View style={s.actions}>
         <View style={[s.modes, compact && s.compactModes, stacked && s.stackedModes]}>
-          <SegmentedControl label="Workspace" value={mode} onChange={onSwitch} touch={compact}
+          <SegmentedControl label="Workspace" value={mode} onChange={onSwitch} touch={compact} variant="tabs"
             options={[
               { value: 'Design', label: 'Design', accessibilityLabel: 'Back to Design', disabled: mode !== 'Design' && switchDisabled },
               { value: 'Motion', label: 'Motion', accessibilityLabel: 'Open in Motion', disabled: mode !== 'Motion' && switchDisabled },
@@ -56,17 +56,16 @@ export function EditorHeader({ project, mode, status, onHome, onSwitch, switchDi
 }
 
 const s = StyleSheet.create({
-  root: { paddingHorizontal: 10, paddingVertical: 7, backgroundColor: t.color.panel, borderWidth: 1,
-    borderColor: t.color.divider, alignItems: 'center', flexDirection: 'row', minHeight: 52,
-    marginTop: 12, marginHorizontal: 12, borderRadius: t.layout.radiusCard, boxShadow: t.shadow.panel },
-  compact: { marginHorizontal: 8, marginTop: 8, borderRadius: 10, padding: 4, gap: 6 },
+  root: { paddingHorizontal: 12, paddingVertical: 5, backgroundColor: t.color.panel, borderBottomWidth: 1,
+    borderColor: t.color.divider, alignItems: 'center', flexDirection: 'row', minHeight: 52 },
+  compact: { paddingHorizontal: 8, paddingVertical: 4, gap: 6 },
   stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
   identity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, minWidth: 0 },
   name: { flex: 1, minWidth: 0, gap: 3 },
   title: { fontSize: 13, fontWeight: '600', color: t.color.text },
-  status: { fontSize: 10, color: t.color.textMuted },
+  status: { fontSize: 11, color: t.color.textMuted },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  menuBar: { flexDirection: 'row', marginRight: 16 },
+  menuBar: { flexDirection: 'row', marginRight: 12 },
   modes: { width: 148 },
   compactModes: { width: 128 },
   stackedModes: { flex: 1, width: 'auto', maxWidth: 184, marginRight: 'auto' },
