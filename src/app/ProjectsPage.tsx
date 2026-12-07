@@ -9,7 +9,7 @@ function createShowcase(): Project {
   let project = createProject('Atelier — Creative portfolio', true);
   const first = project.design.layers.find(layer => layer.id === 'frame-main')!;
   const pageId = first.pageId;
-  const mk = (type: DesignLayer['type'], id: string, name: string, parentId: string, opts: Partial<DesignLayer>): DesignLayer => ({
+  const mk = (type: DesignLayer['type'], id: string, name: string, parentId: string | null, opts: Partial<DesignLayer>): DesignLayer => ({
     ...createLayer(type, 1, parentId), id, name, pageId, parentId, ...opts,
   });
   const newFrame = mk('frame', createId('frame'), '02 — Product showcase', null, {
