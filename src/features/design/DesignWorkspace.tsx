@@ -8,18 +8,23 @@ import { DesignSidebar } from './DesignSidebar';
 import { DesignToolbar } from './DesignToolbar';
 import type { MenuItem } from '../editor/Menu.types';
 import { DesignInspector, alignmentOptions } from './DesignInspector';
+import { AutoLayoutSection } from './AutoLayoutSection';
+import { ComponentSection } from './ComponentSection';
+import { layoutManagedAxes } from '../../domain/design/layout';
+import { cloneComponentLayers } from '../../domain/design/components';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../../theme/typography';
-import { cloneLayers, selectedTree, createLayer, FRAME_PRESETS, framesOf, type DesignDocument, type DesignLayer, type LayerKind } from '../../domain/design/document';
+import { selectedTree, createLayer, FRAME_PRESETS, framesOf, type DesignDocument, type DesignLayer, type LayerKind } from '../../domain/design/document';
 import { tokens as t } from '../../theme/tokens';
 import { DesignIcon as Icon } from '../../theme/figmaAssets';
 import type { IconName } from '../../theme/icons';
 import { createPage, pageLayers, sourceFrame } from '../../domain/design/pages';
 import { layerState, parentDelta, selectionRoots, worldBounds } from '../../domain/design/geometry';
 import { designFrameToSvg } from '../../domain/export/svg';
+import type { EditPhase, ProjectHistoryControls } from '../../domain/commands/projectHistory';
 
-type Props = { doc: DesignDocument; projectName: string; onChange: (d: DesignDocument) => void; onBack: () => void; initialFrame?: string; initialPage?: string; onPageChange?: (id: string) => void; durable: boolean; onMotion: (id: string) => void };
+type Props = { doc: DesignDocument; projectName: string; onChange: (d: DesignDocument, phase?: EditPhase) => void; history: ProjectHistoryControls; onBack: () => void; initialFrame?: string; initialPage?: string; onPageChange?: (id: string) => void; durable: boolean; onMotion: (id: string) => void };
 type InspectorTab = 'design' | 'prototype';
 const iconFor = (type: LayerKind): IconName => (type === 'frame' ? 'frame' : type === 'text' ? 'text' : type === 'ellipse' ? 'ellipse' : type === 'line' ? 'line' : type === 'image' ? 'image' : 'rect');
 
@@ -78,7 +83,7 @@ const h = StyleSheet.create({
   br: { position: 'absolute', right: -5, bottom: -5, width: 9, height: 9, backgroundColor: '#FFF', borderWidth: 2, borderColor: t.color.accent, borderRadius: 2 },
 });
 
-export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, initialFrame, initialPage, onPageChange, durable }: Props) {
+export function DesignWorkspace({ doc, projectName, onChange, history, onBack, onMotion, initialFrame, initialPage, onPageChange, durable }: Props) {
   const { width: winW, height: winH } = useWindowDimensions();
   const narrow = winW < 900;
   const initialRoot = doc.layers.find(l => l.id === initialFrame);
@@ -111,8 +116,6 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   const [sidebarWidth, setSidebarWidth] = useState(240);
   const [showLayers, setShowLayers] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
-  const [past, setPast] = useState<DesignDocument[]>([]);
-  const [future, setFuture] = useState<DesignDocument[]>([]);
   const frames = framesOf(doc);
   const pageFrames = visibleLayers.filter(l => l.type === 'frame');
   const frame = pageFrames.find(f => f.id === activeFrameId) ?? pageFrames[0];
@@ -129,11 +132,17 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   };
   const docRef = useRef(doc);
   useEffect(() => { docRef.current = doc; });
-  const applyDocument = (next: DesignDocument) => {
+  const applyDocument = (next: DesignDocument, phase: EditPhase = 'preview') => {
     if (!next.pages.some(p => p.id === activePageId)) { setActivePageId(next.pages[0].id); setSelectedIds([]); setSelectedId(null); setFitPageRequest(n => n + 1); onPageChange?.(next.pages[0].id); }
-    docRef.current = next; onChange(next);
+    docRef.current = next; onChange(next, phase);
   };
-  const commit = (next: DesignDocument) => { const previous = docRef.current; setPast((p) => [...p.slice(-40), previous]); setFuture([]); applyDocument(next); };
+  useEffect(() => {
+    if (!doc.pages.some(item => item.id === activePageId)) {
+      setActivePageId(doc.pages[0].id); setSelectedIds([]); setSelectedId(null);
+      setFitPageRequest(n => n + 1); onPageChange?.(doc.pages[0].id);
+    }
+  }, [doc.pages, activePageId, onPageChange]);
+  const commit = (next: DesignDocument) => applyDocument(next, 'commit');
   const update = (id: string, patch: Partial<DesignLayer>, record = true) => {
     const cur = docRef.current;
     const next = { ...cur, layers: cur.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) };
@@ -142,23 +151,28 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   const updateSelection = (patch: Partial<DesignLayer>, record = true) => {
     if (!selected) return;
     const primaryOnly = ['name', 'text', 'textRuns', 'fontSize', 'fontWeight'].some(key => key in patch);
-    const ids = primaryOnly ? [selected.id] : selectedIds;
+    const transform = ['x', 'y', 'rotation', 'scaleX', 'scaleY'].some(key => key in patch);
+    const ids = primaryOnly && patch.fill === undefined ? [selected.id]
+      : transform ? selectionRoots(docRef.current, selectedIds).map(layer => layer.id) : selectedIds;
     const next = { ...docRef.current, layers: docRef.current.layers.map(layer => {
       if (!ids.includes(layer.id) || (layerState(docRef.current, layer).locked && patch.locked !== false)) return layer;
-      return { ...layer, ...patch,
-        ...(patch.x === undefined ? {} : { x: layer.x + patch.x - selected.x }),
-        ...(patch.y === undefined ? {} : { y: layer.y + patch.y - selected.y }) };
+      const layerPatch = { ...patch };
+      if (selectedIds.length > 1 && patch.fill !== undefined) delete layerPatch.textRuns;
+      return { ...layer, ...layerPatch,
+        ...(selectedIds.length > 1 && patch.fill !== undefined && layer.textRuns
+          ? { textRuns: layer.textRuns.map(run => ({ ...run, fill: patch.fill! })) } : {}),
+      };
     }) };
     if (record) commit(next); else applyDocument(next);
   };
   // Transient edits (drag, resize, typing) mutate without history on every
   // keystroke/pixel; the snapshot taken at gesture start becomes one undo step.
-  const transientRef = useRef<DesignDocument | null>(null);
-  const beginTransient = () => { if (!transientRef.current) transientRef.current = docRef.current; };
-  const endTransient = () => {
-    const snap = transientRef.current;
-    transientRef.current = null;
-    if (snap && snap !== docRef.current) { setPast((p) => [...p.slice(-40), snap]); setFuture([]); }
+  const beginTransient = history.begin;
+  const endTransient = () => history.end();
+  const flipSelection = (axis: 'x' | 'y') => {
+    const property = axis === 'x' ? 'scaleX' : 'scaleY';
+    const ids = new Set(selectionRoots(docRef.current, selectedIds).filter(layer => !layerState(docRef.current, layer).locked).map(layer => layer.id));
+    commit({ ...docRef.current, layers: docRef.current.layers.map(layer => ids.has(layer.id) ? { ...layer, [property]: -layer[property] } : layer) });
   };
   const selectIds = (ids: string[]) => {
     setSelectedIds(ids); setSelectedId(ids.at(-1) ?? null);
@@ -184,8 +198,8 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   };
   const renamePage = (id: string, name: string) => commit({ ...docRef.current, pages: docRef.current.pages.map(p => p.id === id ? { ...p, name } : p) });
   const updateBackground = (background: string) => applyDocument({ ...docRef.current, pages: docRef.current.pages.map(p => p.id === page.id ? { ...p, background } : p) });
-  const undo = () => { const prev = past[past.length - 1]; if (!prev) return; setPast(past.slice(0, -1)); setFuture((f) => [doc, ...f]); applyDocument(prev); };
-  const redo = () => { const nxt = future[0]; if (!nxt) return; setFuture(future.slice(1)); setPast((p) => [...p, doc]); applyDocument(nxt); };
+  const undo = history.undo;
+  const redo = history.redo;
   const addFramePreset = (w: number, ht: number) => {
     const roots = visibleLayers.filter(l => !l.parentId);
     const x = roots.length ? Math.max(...roots.map(l => worldBounds(doc, l)).map(b => b.x + b.width)) + 120 : 0;
@@ -199,7 +213,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   };
   const insertCopies = (items: DesignLayer[], destination?: string) => {
     if (!items.length) return;
-    const copies = cloneLayers(items, destination).map(l => ({ ...l, pageId: page.id }));
+    const copies = cloneComponentLayers(items, destination).map(l => ({ ...l, pageId: page.id }));
     const copyIds = new Set(copies.map(l => l.id));
     for (const copy of copies) {
       if (copy.parentId && !copyIds.has(copy.parentId) && !visibleLayers.some(l => l.id === copy.parentId)) copy.parentId = null;
@@ -243,11 +257,11 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   const nudge = (dx: number, dy: number) => {
     if (!selectedIds.length) return;
     const cur = docRef.current;
-    const moving = selectionRoots(cur, selectedIds).filter(l => !layerState(cur, l).locked);
+    const moving = selectionRoots(cur, selectedIds).filter(l => !layerState(cur, l).locked && !layoutManagedAxes(cur, l).position);
     commit({ ...cur, layers: cur.layers.map(l => { if (!moving.some(m => m.id === l.id)) return l; const d = parentDelta(cur, l, { x: dx, y: dy }); return { ...l, x: l.x + d.x, y: l.y + d.y }; }) });
   };
   const distributeSelected = (axis: 'x' | 'y') => {
-    const targets = selectionRoots(doc, selectedIds).filter(l => !layerState(doc, l).locked).map(layer => ({ layer, bounds: worldBounds(doc, layer) }));
+    const targets = selectionRoots(doc, selectedIds).filter(l => !layerState(doc, l).locked && !layoutManagedAxes(doc, l).position).map(layer => ({ layer, bounds: worldBounds(doc, layer) }));
     if (targets.length < 3) return;
     targets.sort((a, b) => a.bounds[axis] - b.bounds[axis]);
     const dimension = axis === 'x' ? 'width' : 'height';
@@ -262,7 +276,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
     commit({ ...doc, layers: doc.layers.map(l => patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l) });
   };
   const alignSelected = (mode: 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom') => {
-    const targets = selectionRoots(doc, selectedIds).filter(l => !layerState(doc, l).locked);
+    const targets = selectionRoots(doc, selectedIds).filter(l => !layerState(doc, l).locked && !layoutManagedAxes(doc, l).position);
     if (!targets.length) return;
     const bounds = targets.map(l => worldBounds(doc, l));
     const parent = targets.length === 1 ? doc.layers.find(l => l.id === targets[0].parentId) : undefined;
@@ -317,8 +331,9 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
     const w = globalThis as any;
     if (!w.addEventListener) return;
     const onKey = (e: any) => {
+      if (e.defaultPrevented) return;
       const target = e.target as { tagName?: string; isContentEditable?: boolean } | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = String(e.key ?? '').toLowerCase();
       const fn = keysRef.current;
@@ -343,7 +358,8 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
     return () => w.removeEventListener('keydown', onKey);
   }, []);
 
-  const canAlign = selectionRoots(doc, selectedIds).length > 1 || !!selected?.parentId;
+  const freeSelection = selectionRoots(doc, selectedIds).filter(layer => !layerState(doc, layer).locked && !layoutManagedAxes(doc, layer).position);
+  const canAlign = freeSelection.length > 1 || (freeSelection.length === 1 && !!freeSelection[0].parentId);
   const menuItems: { label: string; items: MenuItem[] }[] = [
     { label: 'File', items: [
       { label: 'Back to projects', icon: 'chevL', action: onBack },
@@ -353,8 +369,8 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
       { label: 'Export frame…', icon: 'export', action: () => setExporting(true), disabled: !frame, separator: true },
     ] },
     { label: 'Edit', items: [
-      { label: 'Undo', shortcut: 'Ctrl+Z', icon: 'undo', action: undo, disabled: !past.length },
-      { label: 'Redo', shortcut: 'Ctrl+Shift+Z', icon: 'redo', action: redo, disabled: !future.length },
+      { label: 'Undo', shortcut: 'Ctrl+Z', icon: 'undo', action: undo, disabled: !history.canUndo },
+      { label: 'Redo', shortcut: 'Ctrl+Shift+Z', icon: 'redo', action: redo, disabled: !history.canRedo },
       { label: 'Copy', shortcut: 'Ctrl+C', action: copySelection, disabled: !selectedIds.length, separator: true },
       { label: 'Paste', shortcut: 'Ctrl+V', action: pasteSelection, disabled: !hasClipboard },
       { label: 'Duplicate', shortcut: 'Ctrl+D', icon: 'duplicate', action: duplicate, disabled: !selectedIds.length },
@@ -397,7 +413,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
             { icon: 'layers' as const, label: 'Layers', active: showLayers, press: () => { setShowInspector(false); setShowLayers(!showLayers); } },
             { icon: 'inspector' as const, label: 'Inspector', active: showInspector, press: () => { setShowLayers(false); setShowInspector(!showInspector); } },
           ] : []),
-          { icon: 'undo', label: 'Undo', press: undo, disabled: !past.length }, { icon: 'redo', label: 'Redo', press: redo, disabled: !future.length },
+          { icon: 'undo', label: 'Undo', press: undo, disabled: !history.canUndo }, { icon: 'redo', label: 'Redo', press: redo, disabled: !history.canRedo },
           ...(!narrow ? [{ icon: 'play' as const, label: 'Preview prototype', press: () => setPresenting(frame?.id ?? null), disabled: !frame }] : []),
           { icon: 'export', label: 'Export frame', press: () => setExporting(true), disabled: !frame }
         ]} />
@@ -536,6 +552,13 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
             </View>
           ) : selected ? (
             <DesignInspector key={selected.id} canAlign={canAlign} inheritedLocked={layerState(doc, selected).locked && !selected.locked} layer={selected} count={selectedIds.length} update={updateSelection}
+              selectedLayers={visibleLayers.filter(layer => selectedIds.includes(layer.id))} lockedCount={visibleLayers.filter(layer => selectedIds.includes(layer.id) && layerState(doc, layer).locked).length} flip={flipSelection}
+              managed={selectedIds.reduce<{ position: boolean; width: boolean; height: boolean }>((axes, id) => { const layer = doc.layers.find(item => item.id === id); const managed = layer ? layoutManagedAxes(doc, layer) : axes; return { position: axes.position || managed.position, width: axes.width || managed.width, height: axes.height || managed.height }; }, { position: false, width: false, height: false })}
+              layoutControls={<>
+                <AutoLayoutSection doc={doc} selectedIds={selectedIds} update={update} begin={beginTransient} end={endTransient} />
+                <ComponentSection doc={doc} selectedIds={selectedIds} change={(next, ids) => { commit(next); if (ids) selectIds(ids); }}
+                  goToMain={id => { const main = doc.layers.find(layer => layer.id === id); if (main?.pageId && main.pageId !== page.id) openPage(main.pageId); selectIds([id]); setFitSelectionRequest(value => value + 1); }} />
+              </>}
               begin={beginTransient} end={endTransient} align={alignSelected} duplicate={duplicate} remove={remove} reorder={reorder} />
           ) : (
             <View>

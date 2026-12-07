@@ -1,27 +1,45 @@
 # Roadmap
 
-## Active web milestone
+## Current target
 
-The current target is the web editor. The browser canvas now supports pointer-based drawing and selection, drag/resize, inline text editing, pan/zoom and history. Blue selection and fixed desktop panels follow the requested Figma direction.
+Unwritten Studio is a desktop web editor built with React and Vite and hosted as static files. Pages and frames share one world coordinate system across Design and Motion. A composition references its Design frame, with surrounding frames remaining visible. The current interface uses flat, adjoining panels, a plain canvas surface, and one drawing toolbar.
 
-Pages and multiple frames now render in one persistent world coordinate system per page, with backup-backed migration of legacy overlapping frames. The next canvas task is smart alignment guides and snapping. Drag reparenting across frames, Auto Layout and reusable components follow. The earlier mobile verification milestones below are historical planning context.
+## Workflows implemented
 
-## Current visual milestone
+| Area | Current behavior |
+|---|---|
+| Editing history | One project history across Design and Motion; a gesture and its derived updates form one undo step. History remains in the running application session. |
+| Design precision | Mixed values for multi-selection, shared property edits, visible alignment guides, move/resize snapping, and Alt/Option bypass. |
+| Auto layout | Horizontal/vertical stacks, gap, individual padding, cross-axis alignment, nested Fixed/Hug/Fill sizing, and saved computed geometry. |
+| Reusable artwork | Main components, linked instances, field overrides, reset, detach, and stable instance/source IDs within a file. |
+| Animation setup | Static Motion overrides, manual keys, visible Auto-key state, and making a property static at the playhead. |
+| Timeline | Layer/property rows, key selection and box selection, group retiming, frame snapping, internal copy/cut/paste/duplicate, and keyboard edits. |
+| Curves | Evaluator-based value graphs, segment easing, Bézier presets, pointer/keyboard handle editing, and numeric controls. |
+| Delivery | SVG/PNG/JPEG stills, browser-generated GIFs with displayed output limits, and editable project JSON backup/import. |
 
-The December 6 reference-image pass implements floating editor panels, a shared neutral toolbar, segmented tabs, a sectioned Design inspector and consistent line icons. Browser verification covers phone portrait/landscape, tablet and desktop. Captures and remaining device checks are in [QA_REPORT.md](./QA_REPORT.md).
+The [editor guide](./EDITOR_WORKSPACE.md) explains the controls, shortcuts, persistence, and constraints. These are implemented workflows with explicit limits; they do not establish feature or file-format parity with other editors.
 
-## Available in the editor
+## Follow-up work
 
-Projects open directly into Design. Design and Motion share a project and the selected frame. Design supports shapes, text, layer ordering, frame duplication with content, and tap links between frames. Motion supports transform keyframes, easing, 2D transform parenting, and a color overlay. In the browser, export a still frame or an animated GIF and use project JSON for backup and transfer.
-
-## Next milestones
-
-| Priority | Outcome | Acceptance check |
+| Area | Remaining work | Acceptance check |
 |---|---|---|
-| 1 | Verify the phone workflow in Android and iOS development builds | Create a project, edit and animate a layer, force-close the app, reopen it, share a file and import a backup using the system picker. Check the inspector and timeline with the keyboard open and in both orientations. |
-| 2 | Make repeated Design edits faster with reusable components | Create a component with two instances, change the source, keep an instance override and preserve both after reopening. |
-| 3 | Give animators direct curve editing and layer masks | Drag a Bézier handle, scrub the result, apply a mask and compare the preview with rendered frames. |
-| 4 | Nest compositions and introduce audio/video tracks | Reuse a composition in another timeline, import a clip, trim it and keep timing after a project round trip. |
-| 5 | Deliver native video export | Encode a file with the composition’s duration and frame rate, test playback on both platforms, and exercise cancellation and error handling. |
+| Canvas structure | Drag reparenting between frames and clearer placement feedback. | Move a transformed subtree between frames, preserve its world appearance and IDs, and undo the move. |
+| Layout | Wrap/grid, absolute-position exceptions, and intrinsic text sizing. | Reflow nested artwork after content changes without circular sizing or preview/export differences. |
+| Components | Variants, exposed component properties, and shared libraries. | Change a source, retain intentional instance overrides, and preserve links through backup/import. |
+| Motion compositing | Layer masks, nested compositions, and audio/video tracks. | Edit timing and composition structure, then compare evaluated preview frames with exported frames. |
+| Video output | A browser-supported video encoding path with cancellation and explicit format limits. | Export the stated duration, dimensions, and rate; verify playback and error handling in supported browsers. |
+| Rendering and collaboration | A complete 3D renderer and collaborative document editing require separate designs and implementations. | Define their rendering, synchronization, persistence, and conflict behavior before claiming support. |
 
-Production-quality Classic 3D rendering and collaborative editing require separate implementation and verification. Current test results are recorded in [QA_REPORT.md](./QA_REPORT.md).
+Auto layout currently uses one-dimensional local boxes, and components use a local main/instance model. Animation curves are temporal easing controls. Current camera/light fields and perspective approximation are not production 3D rendering. Native Android/iOS development builds are not part of the active target.
+
+## Verification
+
+All seven domain check groups and the production build have passed locally. The checks cover document geometry, shared history, animation evaluation, timeline operations, layout, component synchronization, and saved IDs. Browser regression scripts for the new workflows are awaiting CI execution: the local Playwright installation has no Chromium binary. Screenshots or device checks from an earlier branch do not verify these changes.
+
+Run the commands in [AGENTS.md](../AGENTS.md) and the relevant scripts under `scripts/` before release. Record completed browser results and remaining issues in [QA_REPORT.md](./QA_REPORT.md).
+
+## Historical planning context
+
+Earlier plans targeted Expo and native Android/iOS builds, system pickers, and native video export. The project migrated to React/Vite web; those mobile milestones are historical context rather than current release requirements. Remaining React Native Web components are a transition layer. See [WEB_MIGRATION.md](./WEB_MIGRATION.md).
+
+The December 6, 2026 reference-image pass used floating editor panels and recorded responsive screenshots. The later shared-page editor replaced those panels with adjoining surfaces and simplified tool placement. Historical QA captures describe their original build only.

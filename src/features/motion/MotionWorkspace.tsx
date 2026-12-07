@@ -1,36 +1,43 @@
 import { ExportDialog } from '../export/ExportDialog';
 import { EditorHeader } from '../editor/EditorHeader';
 import { MotionCanvas } from './MotionCanvas';
+import { Timeline } from './Timeline';
+import { MotionCurveEditor } from './MotionCurveEditor';
+import { MotionProperties, motionPropertyLabel } from './MotionProperties';
+import { editMotionProperty, makePropertyStatic, propertyState, restorePropertySource } from '../../domain/motion/propertyEditing';
+import { deleteKeyframes, patchKeyframes, retimeKeyframes, type KeyframeRef } from '../../domain/timeline/keyframes';
+import type { EditPhase, ProjectHistoryControls } from '../../domain/commands/projectHistory';
 import { readPageSession, writePageSession, type CanvasView } from '../editor/session';
 import { pageLayers } from '../../domain/design/pages';
 import { EditorButton, SegmentedControl } from '../editor/EditorControls';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../../theme/typography';
 import { canParent, evaluateMotionLayer } from '../../domain/animation/evaluate';
 import { tokens as t } from '../../theme/tokens';
 import { MotionIcon as Icon } from '../../theme/figmaAssets';
-import type { IconName } from '../../theme/icons';
-import { ANIMATABLE, BEZIER_PRESETS, deleteKeyframe, findKeyframe, findProp, is3DProperty, retimeKeyframe, updateKeyframe, upsertKeyframe, type AnimatableProperty, type BezierHandles, type Composition, type Interpolation, type MotionLayer } from '../../domain/motion/composition';
+import { ANIMATABLE, BEZIER_PRESETS, deleteKeyframe, findKeyframe, findProp, is3DProperty, updateKeyframe, upsertKeyframe, type AnimatableProperty, type BezierHandles, type Composition, type Interpolation, type MotionLayer } from '../../domain/motion/composition';
 import { ensureComposition, frameSummaries, isOrphanComposition, orphanCompositions, syncProject, type Project } from '../../domain/project/project';
-import { MOTION_HISTORY_LIMIT, isSameProject, takeFuture, takePast } from '../../domain/commands/motionHistory';
 import { formatTimecode, frameToSeconds, secondsToFrame, snapTimeToFrame } from '../../domain/timeline/time';
 import { compositionFrameToSvg } from '../../domain/export/svg';
-import { createId, type DesignLayer } from '../../domain/design/document';
+import { createId } from '../../domain/design/document';
 
-type Props = { project: Project; durable: boolean; onChange: (p: Project) => void; onBack: () => void; initialFrame?: string; initialPage?: string; onFrameChange: (frame: string) => void; onDesign: (frame?: string) => void };
+type Props = { project: Project; durable: boolean; onChange: (p: Project, phase?: EditPhase) => void; history: ProjectHistoryControls; onBack: () => void; initialFrame?: string; initialPage?: string; onFrameChange: (frame: string) => void; onDesign: (frame?: string) => void };
 const fmtClock = (seconds: number, fps = 30) => formatTimecode(seconds, fps);
-const propertyLabel = (p: AnimatableProperty) => p === 'x' ? 'Position X' : p === 'y' ? 'Position Y' : p === 'opacity' ? 'Opacity' : p;
+const propertyLabel = motionPropertyLabel;
 const INTERPS: Interpolation[] = ['linear', 'hold', 'ease-in', 'ease-out', 'ease-in-out', 'bezier'];
 
-export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, initialFrame, initialPage, onFrameChange }: Props) {
+export function MotionWorkspace({ project, durable, onChange, history, onBack, onDesign, initialFrame, initialPage, onFrameChange }: Props) {
   const { width: winW, height: winH } = useWindowDimensions();
   const narrow = winW < 900;
-  const synced = useMemo(() => syncProject(project), [project]);
   const initialPageId = project.design.layers.find(layer => layer.id === initialFrame)?.pageId ?? initialPage ?? project.design.pages[0].id;
   const initialSession = readPageSession(project.design.id, initialPageId);
   const initialFrames = new Set(pageLayers(project.design, initialPageId).filter(layer => layer.type === 'frame').map(layer => layer.id));
   const firstComp = project.compositions.find(c => c.sourceFrameId === (initialFrame ?? initialSession.activeFrameId)) ?? project.compositions.find(c => initialFrames.has(c.sourceFrameId)) ?? project.compositions[0];
+  const rememberedMotion = firstComp ? initialSession.motionSelections?.[firstComp.id] : undefined;
+  const sourceSelection = initialSession.selectedIds?.at(-1);
+  const initialLayerId = sourceSelection ? firstComp?.layers.find(layer => layer.sourceLayerId === sourceSelection)?.id ?? null
+    : rememberedMotion?.layerId ?? firstComp?.layers.at(-1)?.id ?? null;
   const [activePageId, setActivePageId] = useState(initialPageId);
   const [canvasView, setCanvasView] = useState<CanvasView>(() => initialSession.view ?? { zoom: 1, pan: { x: 0, y: 0 } });
   const [initialFit] = useState(() => !initialSession.view);
@@ -38,11 +45,10 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
   const [fitFrameRequest, setFitFrameRequest] = useState(0);
   const [activeCompId, setActiveCompId] = useState<string | null>(firstComp?.id ?? null);
   const [timeRaw, setTime] = useState(() => firstComp ? initialSession.motionTimes?.[firstComp.id] ?? 0 : 0); const [playing, setPlaying] = useState(false);
-  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(() => {
-    const sourceId = initialSession.selectedIds?.at(-1);
-    return sourceId ? firstComp?.layers.find(layer => layer.sourceLayerId === sourceId)?.id ?? null : firstComp?.layers.at(-1)?.id ?? null;
-  }); const [selectedProp, setSelectedProp] = useState<AnimatableProperty>('x');
-  const [selectedKfId, setSelectedKfId] = useState<string | null>(null);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(initialLayerId);
+  const [selectedProp, setSelectedProp] = useState<AnimatableProperty>(rememberedMotion?.property ?? 'x');
+  const [selectedKeys, setSelectedKeys] = useState<KeyframeRef[]>(rememberedMotion?.layerId === initialLayerId ? rememberedMotion?.keys ?? [] : []);
+  const [autoKey, setAutoKey] = useState(initialSession.autoKey ?? false);
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'effects'>('properties');
   const [loop, setLoop] = useState(true);
   const [snap, setSnap] = useState(true);
@@ -53,56 +59,21 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
   const [compNameEdit, setCompNameEdit] = useState<string | null>(null);
   const [layerQuery, setLayerQuery] = useState('');
   const [interp, setInterp] = useState<Interpolation>('ease-in-out'); const [tlZoom, setTlZoom] = useState(1);
-  const [bezier, setBezier] = useState<BezierHandles>(BEZIER_PRESETS[3].handles);
-  // (lane geometry is derived from pxPerSec/contentW — no measured ruler state)
-  const [syncSuppressed, setSyncSuppressed] = useState(false);
-  const proj = syncSuppressed ? project : synced;
-  const [past, setPast] = useState<Project[]>([]);
-  const [future, setFuture] = useState<Project[]>([]);
+  const bezier = BEZIER_PRESETS[3].handles;
+  const proj = project;
   const projRef = useRef(project);
-  // Keep the last committed parent snapshot, not the derived `synced` view.
-  // This lets the first Design→Motion reconciliation itself be undoable.
   useEffect(() => { projRef.current = project; });
-  const onChangeRef = useRef(onChange); useEffect(() => { onChangeRef.current = onChange; });
-  const projectId = project.id;
-  const lastProjectId = useRef(projectId);
-  useEffect(() => {
-    if (lastProjectId.current !== projectId) {
-      lastProjectId.current = projectId;
-      setPast([]); setFuture([]); setSyncSuppressed(false);
-    }
-  }, [projectId]);
+  const editing = useRef(false);
+  const beginEdit = () => { setPlaying(false); if (!editing.current) { editing.current = true; history.begin(); } };
+  const endEdit = (cancel = false) => { editing.current = false; history.end(cancel); };
   const commit = (next: Project) => {
-    const cur = projRef.current;
-    if (isSameProject(cur, next)) return;
-    setPast((p) => takePast(p, cur, MOTION_HISTORY_LIMIT));
-    setFuture([]);
-    onChangeRef.current({ ...next, updatedAt: Date.now() });
+    projRef.current = next;
+    onChange(next, editing.current ? 'preview' : 'commit');
   };
-  const commitRef = useRef(commit);
-  useEffect(() => { commitRef.current = commit; });
-  const undo = () => {
-    const prev = past[past.length - 1];
-    if (!prev) return;
-    const cur = projRef.current;
-    setPast((p) => p.slice(0, -1));
-    setFuture((f) => takeFuture(f, cur, MOTION_HISTORY_LIMIT));
-    setSyncSuppressed(!isSameProject(prev, syncProject(prev)));
-    onChangeRef.current(prev);
-  };
-  const redo = () => {
-    const nxt = future[0];
-    if (!nxt) return;
-    const cur = projRef.current;
-    setFuture((f) => f.slice(1));
-    setPast((p) => takePast(p, cur, MOTION_HISTORY_LIMIT));
-    setSyncSuppressed(!isSameProject(nxt, syncProject(nxt)));
-    onChangeRef.current(nxt);
-  };
-  const canUndo = past.length > 0;
-  const canRedo = future.length > 0;
+  const undo = history.undo, redo = history.redo;
+  const canUndo = history.canUndo, canRedo = history.canRedo;
   const comp: Composition | undefined = proj.compositions.find((c) => c.id === activeCompId) ?? proj.compositions[0];
-  const time = comp ? (snap ? snapTimeToFrame(Math.min(timeRaw, comp.duration), comp.frameRate) : Math.max(0, Math.min(comp.duration, timeRaw))) : timeRaw;
+  const time = comp ? Math.max(0, Math.min(comp.duration, snap ? snapTimeToFrame(timeRaw, comp.frameRate) : timeRaw)) : timeRaw;
   const sources = useMemo(() => new Map(proj.design.layers.map((l) => [l.id, l])), [proj.design]);
   const selMotion: MotionLayer | null = comp?.layers.find((l) => l.id === selectedLayerId) ?? null;
   const page = proj.design.pages.find(page => page.id === activePageId) ?? proj.design.pages[0];
@@ -116,36 +87,17 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
       selectedIds: selMotion ? [selMotion.sourceLayerId] : comp ? [comp.sourceFrameId] : [],
       activeFrameId: comp?.sourceFrameId,
       motionTimes: comp ? { [comp.id]: timeRaw } : {},
+      motionSelections: comp ? { [comp.id]: { layerId: selectedLayerId, property: selectedProp, keys: selectedKeys } } : {}, autoKey,
     });
-  }, [proj.design.id, page.id, canvasView, selMotion, comp, timeRaw]);
+  }, [proj.design.id, page.id, canvasView, selMotion, comp, timeRaw, selectedLayerId, selectedProp, selectedKeys, autoKey]);
   const last = useRef(0);
-  // Timeline scrub gesture state. Zone widths come from onLayout state; the
-  // responders are created once in a mount effect and read the latest
-  // geometry through scrubState, so no ref is touched during render.
-  const dragStart = useRef(0);
-  const scrubState = useRef({ time: 0, duration: 10, pxPerSec: 76 });
-  useEffect(() => { scrubState.current = { time, duration: comp?.duration ?? 10, pxPerSec: 76 * tlZoom }; });
-  type ScrubPan = ReturnType<typeof PanResponder.create>;
-  const [pans, setPans] = useState<{ ruler: ScrubPan; lane: ScrubPan } | null>(null);
-  useEffect(() => {
-    const make = () => PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 4 && Math.abs(g.dx) >= Math.abs(g.dy),
-      onPanResponderGrant: () => { dragStart.current = scrubState.current.time; },
-      onPanResponderMove: (_e, g) => {
-        const s = scrubState.current;
-        setPlaying(false);
-        setTime(Math.max(0, Math.min(s.duration, dragStart.current + g.dx / Math.max(12, s.pxPerSec))));
-      },
-      onPanResponderTerminationRequest: () => true,
-    });
-    setPans({ ruler: make(), lane: make() });
-  }, []);
-
+  const validKeys = selectedKeys.filter(ref => comp?.layers.find(layer => layer.id === ref.layerId)?.properties
+    .find(track => track.property === ref.property)?.keyframes.some(key => key.id === ref.keyframeId));
+  const singleKey = validKeys.length === 1 ? validKeys[0] : undefined;
+  const selectedKfId = singleKey?.layerId === selectedLayerId && singleKey?.property === selectedProp ? singleKey.keyframeId : null;
   const compId = comp?.id; const compDuration = comp?.duration;
   const loopRef = useRef(loop);
   useEffect(() => { loopRef.current = loop; });
-  useEffect(() => { if (syncSuppressed) return; if (synced !== project) commitRef.current(synced); }, [synced, project, syncSuppressed]);
   const timeRef = useRef(timeRaw);
   useEffect(() => { timeRef.current = timeRaw; });
   useEffect(() => {
@@ -165,28 +117,64 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
     return () => clearInterval(id);
   }, [playing, compId, compDuration]);
 
-  const patchComp = (patch: Partial<Composition>) => comp && commit({ ...proj, compositions: proj.compositions.map((c) => (c.id === comp.id ? { ...c, ...patch } : c)) });
-  const patchLayer = (id: string, fn: (l: MotionLayer) => MotionLayer) => comp && patchComp({ layers: comp.layers.map((l) => (l.id === id ? fn(l) : l)) });
-  const currentValue = (l: MotionLayer, p: AnimatableProperty) => evaluateMotionLayer(l, sources.get(l.sourceLayerId) ?? null, time, comp?.camera.fov ?? 50)[p] as number;
+  const patchComp = (patch: Partial<Composition>) => {
+    if (!comp) return;
+    const current = projRef.current;
+    commit({ ...current, compositions: current.compositions.map(item => item.id === comp.id ? { ...item, ...patch } : item) });
+  };
+  const patchLayer = (id: string, fn: (layer: MotionLayer) => MotionLayer) => {
+    const latest = projRef.current.compositions.find(item => item.id === comp?.id);
+    if (latest) patchComp({ layers: latest.layers.map(layer => layer.id === id ? fn(layer) : layer) });
+  };
+  const currentValue = (layer: MotionLayer, property: AnimatableProperty) => evaluateMotionLayer(layer, sources.get(layer.sourceLayerId) ?? null, time, comp?.camera.fov ?? 50)[property];
+  const setProperty = (property: AnimatableProperty, value: number) => {
+    if (!selMotion || !comp) return;
+    patchLayer(selMotion.id, layer => editMotionProperty(layer, property, time, value, { autoKey, frameRate: comp.frameRate, interpolation: interp, bezier }));
+  };
+  const togglePropertyKey = (property: AnimatableProperty) => {
+    if (!selMotion || selMotion.locked || selMotion.orphaned || !comp) return;
+    setPlaying(false);
+    const existing = findProp(selMotion, property)?.keyframes.find(key => Math.abs(key.time - time) < 0.5 / comp.frameRate);
+    patchLayer(selMotion.id, layer => existing ? deleteKeyframe(layer, property, existing.id)
+      : upsertKeyframe(is3DProperty(property) ? { ...layer, is3D: true } : layer, property, time, currentValue(layer, property), interp, comp.frameRate, bezier));
+    setSelectedKeys([]);
+  };
   const addKf = () => {
-    if (!selMotion || selMotion.locked || !comp) return;
-    const apply = (l: MotionLayer) => upsertKeyframe(l, selectedProp, time, currentValue(l, selectedProp), interp, comp.frameRate, interp === 'bezier' ? bezier : undefined);
-    if (is3DProperty(selectedProp) && !selMotion.is3D) patchLayer(selMotion.id, (l) => apply({ ...l, is3D: true }));
-    else patchLayer(selMotion.id, apply);
-    setSelectedKfId(null);
+    if (!selMotion || selMotion.locked || selMotion.orphaned || !comp) return;
+    setPlaying(false);
+    const existing = findProp(selMotion, selectedProp)?.keyframes.find(key => Math.abs(key.time - time) < 0.5 / comp.frameRate);
+    if (existing) { selectKeyframe(selMotion, selectedProp, existing.id, existing.time); return; }
+    const next = upsertKeyframe(is3DProperty(selectedProp) ? { ...selMotion, is3D: true } : selMotion,
+      selectedProp, time, currentValue(selMotion, selectedProp), interp, comp.frameRate, bezier);
+    patchLayer(selMotion.id, () => next);
+    const added = findProp(next, selectedProp)?.keyframes.find(key => Math.abs(key.time - time) < 0.5 / comp.frameRate);
+    if (added) selectKeyframe(next, selectedProp, added.id, added.time);
   };
-  const setKfValue = (v: number) => { if (!selMotion || selMotion.locked) return; patchLayer(selMotion.id, (l) => upsertKeyframe(l, selectedProp, time, v, interp, comp?.frameRate ?? 30, interp === 'bezier' ? bezier : undefined)); };
   const selectedKf = selMotion && selectedKfId ? findKeyframe(selMotion, selectedProp, selectedKfId) : null;
-  const selectKeyframe = (layer: MotionLayer, prop: AnimatableProperty, kfId: string, kfTime: number) => { setSelectedLayerId(layer.id); setSelectedProp(prop); setSelectedKfId(kfId); setPlaying(false); setTime(kfTime); };
-  const patchSelectedKf = (patch: Partial<{ value: number; interpolation: Interpolation; bezier: BezierHandles }>) => { if (!selMotion || selMotion.locked || !selectedKfId) return; patchLayer(selMotion.id, (l) => updateKeyframe(l, selectedProp, selectedKfId, patch)); if (patch.interpolation) setInterp(patch.interpolation); if (patch.bezier) setBezier(patch.bezier); };
-  const retimeSelectedKf = (frameDelta: number) => {
-    if (!selMotion || selMotion.locked || !selectedKf || !comp) return;
-    const nextFrame = secondsToFrame(selectedKf.time, comp.frameRate) + frameDelta;
-    patchLayer(selMotion.id, (l) => retimeKeyframe(l, selectedProp, selectedKf.id, frameToSeconds(nextFrame, comp.frameRate), comp.frameRate));
-    setTime(frameToSeconds(Math.max(0, nextFrame), comp.frameRate));
+  const selectKeyframe = (layer: MotionLayer, property: AnimatableProperty, keyframeId: string, keyframeTime: number) => {
+    setSelectedLayerId(layer.id); setSelectedProp(property); setSelectedKeys([{ layerId: layer.id, property, keyframeId }]); setPlaying(false); setTime(keyframeTime);
   };
-  const deleteSelectedKf = () => { if (!selMotion || selMotion.locked || !selectedKfId) return; patchLayer(selMotion.id, (l) => deleteKeyframe(l, selectedProp, selectedKfId)); setSelectedKfId(null); };
-  const stepFrame = (dir: 1 | -1) => { if (!comp) return; setPlaying(false); setTime(frameToSeconds(Math.max(0, Math.min(secondsToFrame(comp.duration, comp.frameRate), secondsToFrame(time, comp.frameRate) + dir)), comp.frameRate)); };
+  const selectProperty = (property: AnimatableProperty) => { if (property !== selectedProp) setSelectedKeys([]); setSelectedProp(property); };
+  const patchSelectedKf = (patch: Partial<{ value: number; interpolation: Interpolation; bezier: BezierHandles }>) => {
+    if (comp) patchComp({ layers: patchKeyframes(comp, validKeys, patch).layers });
+  };
+  const retimeSelectedKf = (frames: number) => {
+    if (!comp) return;
+    const next = retimeKeyframes(comp, validKeys, frames / comp.frameRate, true);
+    patchComp({ layers: next.layers });
+  };
+  const deleteSelectedKf = () => {
+    if (comp) patchComp({ layers: deleteKeyframes(comp, validKeys).layers });
+    setSelectedKeys([]);
+  };
+  const editTimeline = (next: Composition, phase: 'preview' | 'commit' | 'cancel') => {
+    setPlaying(false);
+    if (phase === 'cancel') { endEdit(true); return; }
+    if (phase === 'preview') beginEdit();
+    patchComp({ layers: next.layers, classic3D: next.classic3D });
+    if (phase === 'commit') endEdit();
+  };
+  const stepFrame = (dir: 1 | -1) => { if (!comp) return; setPlaying(false); setTime(Math.min(comp.duration, frameToSeconds(Math.max(0, Math.min(secondsToFrame(comp.duration, comp.frameRate), secondsToFrame(time, comp.frameRate) + dir)), comp.frameRate))); };
   const renameComposition = (name: string) => {
     if (!comp) return;
     const trimmed = name.trim();
@@ -205,8 +193,9 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
       else setFitPageRequest(n => n + 1);
     }
     setActiveCompId(next.id);
-    setSelectedLayerId(sourceLayerId ? next.layers.find(layer => layer.sourceLayerId === sourceLayerId)?.id ?? null : null);
-    setSelectedKfId(null);
+    const selection = remembered.motionSelections?.[next.id];
+    setSelectedLayerId(sourceLayerId ? next.layers.find(layer => layer.sourceLayerId === sourceLayerId && !layer.orphaned)?.id ?? null : selection?.layerId ?? null);
+    setSelectedProp(selection?.property ?? 'x'); setSelectedKeys(sourceLayerId ? [] : selection?.keys ?? []);
     setCompNameEdit(null);
     setPlaying(false);
     if (next.id !== comp?.id) setTime(remembered.motionTimes?.[next.id] ?? 0);
@@ -219,7 +208,6 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
     const composition = next.compositions.find(c => c.sourceFrameId === frameId);
     if (composition) selectComposition(composition, sourceLayerId);
   };
-  const scrubTo = (x: number) => { if (!comp) return; setPlaying(false); setTime(Math.max(0, Math.min(comp.duration, x / Math.max(12, 76 * tlZoom)))); };
   // Web shortcuts: Space play/pause, arrows step one frame, Home/End jump,
   // Ctrl/⌘ Z undo/redo, Delete removes the selected keyframe. Typing is exempt.
   const keysRef = useRef({ stepFrame, deleteSelectedKf, undo, redo });
@@ -228,8 +216,10 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
     const w = globalThis as any;
     if (!w.addEventListener) return;
     const onKey = (e: any) => {
+      if (e.defaultPrevented) return;
       const target = e.target as { tagName?: string; isContentEditable?: boolean } | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      if (e.key === ' ' && (e.target as HTMLElement | null)?.closest?.('button, [role="button"], [role="tab"]')) return;
       const mod = e.metaKey || e.ctrlKey;
       const fn = keysRef.current;
       if (mod && String(e.key).toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); fn.undo(); }
@@ -245,16 +235,21 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
     return () => w.removeEventListener('keydown', onKey);
   }, [compDuration]);
 
-  if (!comp) return <View style={s.root}><View style={s.header}><Pressable onPress={onBack}><Text style={s.brand}>unwritten <Text style={s.muted}>/ MOTION</Text></Text></Pressable><Pressable onPress={() => onDesign()} style={s.primary}><Text style={s.primaryText}>Design</Text></Pressable></View><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}><Text style={s.h}>No composition yet</Text><Text style={s.muted}>Create a frame in Design, then open it here as a composition.</Text>{summaries.map(({ frame }) => <Pressable key={frame.id} onPress={() => openFrame(frame.id)} style={s.primary}><Text style={s.primaryText}>Create composition from “{frame.name}”</Text></Pressable>)}</View></View>;
+  if (!comp) return <View style={s.root}>
+    <EditorHeader project={project.name} mode="Motion" status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+      onSwitch={() => onDesign()} actions={[
+        { icon: 'undo', label: 'Undo', press: undo, disabled: !canUndo },
+        { icon: 'redo', label: 'Redo', press: redo, disabled: !canRedo },
+      ]} />
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+      <Text style={s.h}>No composition yet</Text>
+      <Text style={s.muted}>Create a frame in Design, then open it here as a composition.</Text>
+      {summaries.map(({ frame }) => <EditorButton key={frame.id} label={`Animate ${frame.name}`} onPress={() => openFrame(frame.id)} />)}
+    </View>
+  </View>;
 
-  const pxPerSec = 76 * tlZoom;
-  const contentW = Math.max(160, Math.round(comp.duration * pxPerSec));
-  const totalKeyframes = comp.layers.reduce((n, l) => n + l.properties.reduce((m, p) => m + p.keyframes.length, 0), 0);
-  const totalTracks = comp.layers.reduce((n, l) => n + Math.max(1, l.properties.length), 0);
-  const tickStep = Math.max(1, Math.ceil(comp.duration / 120));
-  const rulerTicks = Array.from({ length: Math.floor(comp.duration / tickStep) + 1 }, (_, i) => i * tickStep);
   const motionLayerRow = (layer: MotionLayer) => (
-    <Pressable key={layer.id} accessibilityRole="button" accessibilityLabel={`Select ${layer.name} in layers`} accessibilityState={{ selected: selectedLayerId === layer.id }} onPress={() => { setSelectedLayerId(layer.id); setSelectedKfId(null); }} style={[s.layerRow, selectedLayerId === layer.id && s.layerSel]}>
+    <Pressable key={layer.id} accessibilityRole="button" accessibilityLabel={`Select ${layer.name} in layers`} accessibilityState={{ selected: selectedLayerId === layer.id }} onPress={() => { setSelectedLayerId(layer.id); setSelectedKeys([]); }} style={[s.layerRow, selectedLayerId === layer.id && s.layerSel]}>
       <Icon name={sources.get(layer.sourceLayerId)?.type === 'text' ? 'text' : 'rect'} size={14} color={t.color.textSecondary} />
       <Text style={[s.layerName, selectedLayerId === layer.id && s.layerNameOn, layer.orphaned && { color: t.color.danger }]} numberOfLines={1}>{layer.name}{layer.orphaned ? sources.has(layer.sourceLayerId) ? ' · unlinked' : ' · deleted' : ''}</Text>
       <Pressable onPress={event => { event.stopPropagation(); patchLayer(layer.id, previous => ({ ...previous, visible: !previous.visible })); }} style={s.eyeHit} accessibilityRole="button" accessibilityLabel={layer.visible ? `Hide ${layer.name} in preview` : `Show ${layer.name} in preview`}>
@@ -339,32 +334,41 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
         ) : <>
           {selMotion ? <>
             <Text style={s.groupTitle}>Transform</Text>
-            <TransformFields comp={comp} selMotion={selMotion} sources={sources} time={time} patchLayer={patchLayer} interp={interp} bezier={bezier} />
+            <MotionProperties layer={selMotion} source={sources.get(selMotion.sourceLayerId) ?? null} time={time} frameRate={comp.frameRate}
+              classic3D={comp.classic3D} autoKey={autoKey} selectedProperty={selectedProp} onSelectProperty={selectProperty}
+              onChange={setProperty} onToggleKey={togglePropertyKey} begin={beginEdit} end={() => endEdit()} />
             <Text style={s.groupTitle}>Animation</Text>
-            <CompactSelect label="Animated property" value={selectedProp} onChange={value => { setSelectedProp(value as AnimatableProperty); setSelectedKfId(null); }}
-              options={ANIMATABLE.filter(prop => comp.classic3D || !is3DProperty(prop)).map(prop => ({ value: prop, label: propertyLabel(prop) }))} />
+            <CompactSelect label="Animated property" value={selectedProp} onChange={value => selectProperty(value as AnimatableProperty)}
+              options={ANIMATABLE.filter(property => comp.classic3D || !is3DProperty(property)).map(property => ({ value: property, label: propertyLabel(property) }))} />
             <View style={s.grid2}>
-              <View style={s.fieldBox}><Text style={s.fieldK}>Value</Text><TextInput keyboardType="numeric" editable={!selMotion.locked} value={String(Math.round(currentValue(selMotion, selectedProp) * 100) / 100)} onChangeText={value => setKfValue(Number(value) || 0)} style={s.fieldV} accessibilityLabel={`Value for ${selectedProp} at playhead`} /></View>
-              <EditorButton label="Add keyframe" icon="diamond" disabled={selMotion.locked} onPress={addKf} />
+              <Text style={s.note}>{propertyState(selMotion, selectedProp, time, comp.frameRate) === 'static' ? 'Static' : 'Animated'}</Text>
+              <EditorButton label="Add keyframe" icon="diamond" disabled={selMotion.locked || selMotion.orphaned} onPress={addKf} />
+              {!!findProp(selMotion, selectedProp)?.keyframes.length && <EditorButton label="Make property static" disabled={selMotion.locked || selMotion.orphaned} onPress={() => { patchLayer(selMotion.id, layer => makePropertyStatic(layer, sources.get(layer.sourceLayerId) ?? null, selectedProp, time)); setSelectedKeys([]); }} />}
             </View>
+            {selMotion.baseValues?.[selectedProp] !== undefined && !findProp(selMotion, selectedProp)?.keyframes.length &&
+              <EditorButton label="Use Design value" disabled={selMotion.locked || selMotion.orphaned} onPress={() => patchLayer(selMotion.id, layer => restorePropertySource(layer, selectedProp))} />}
+            {validKeys.length > 1 && <View style={s.kfEditor}>
+              <Text style={s.secLabel}>{validKeys.length} keyframes selected</Text>
+              <CompactSelect label="Selected keyframes easing" value="" onChange={value => patchSelectedKf({ interpolation: value as Interpolation, ...(value === 'bezier' ? { bezier } : {}) })}
+                options={[{ value: '', label: 'Set easing…' }, ...INTERPS.map(value => ({ value, label: value }))]} />
+              <EditorButton label="Delete selected keyframes" icon="trash" onPress={deleteSelectedKf} />
+            </View>}
             {selectedKf && <View style={s.kfEditor}>
               <Text style={s.secLabel}>Keyframe · {fmtClock(selectedKf.time, comp.frameRate)}</Text>
-              <View style={[s.fieldBox, { marginTop: 8 }]}><Text style={s.fieldK}>Value</Text><TextInput keyboardType="numeric" editable={!selMotion.locked} value={String(Math.round(selectedKf.value * 100) / 100)} onChangeText={value => patchSelectedKf({ value: Number(value) || 0 })} style={s.fieldV} accessibilityLabel="Selected keyframe value" /></View>
-              <CompactSelect label="Keyframe easing" value={selectedKf.interpolation} disabled={selMotion.locked} onChange={value => patchSelectedKf({ interpolation: value as Interpolation, ...(value === 'bezier' ? { bezier: selectedKf.bezier ?? bezier } : {}) })} options={INTERPS.map(value => ({ value, label: value }))} />
-              {selectedKf.interpolation === 'bezier' && <CompactSelect label="Keyframe curve preset" value={BEZIER_PRESETS.find(preset => JSON.stringify(preset.handles) === JSON.stringify(selectedKf.bezier))?.name ?? ''} disabled={selMotion.locked} onChange={name => { const preset = BEZIER_PRESETS.find(preset => preset.name === name); if (preset) patchSelectedKf({ bezier: preset.handles }); }} options={[{ value: '', label: 'Custom curve' }, ...BEZIER_PRESETS.map(preset => ({ value: preset.name, label: preset.name }))]} />}
+              <View style={[s.fieldBox, { marginTop: 8 }]}><Text style={s.fieldK}>Value</Text><TextInput keyboardType="numeric" editable={!selMotion.locked} value={String(Math.round(selectedKf.value * 100) / 100)} onFocus={beginEdit} onBlur={() => endEdit()} onChangeText={value => { if (value.trim() && Number.isFinite(Number(value))) patchSelectedKf({ value: Number(value) }); }} style={s.fieldV} accessibilityLabel="Selected keyframe value" /></View>
               <View style={s.grid2}>
                 <EditorButton label="Move keyframe one frame earlier" icon="chevL" iconOnly disabled={selMotion.locked} onPress={() => retimeSelectedKf(-1)} />
                 <EditorButton label="Move keyframe one frame later" icon="chevR" iconOnly disabled={selMotion.locked} onPress={() => retimeSelectedKf(1)} />
                 <EditorButton label="Delete selected keyframe" icon="trash" disabled={selMotion.locked} onPress={deleteSelectedKf} />
               </View>
             </View>}
-            <Disclosure title="Animation curve">
+            <Disclosure title="Animation curve" defaultOpen={!!selectedKf}>
               <CompactSelect label="Easing for new keyframes" value={interp} onChange={value => setInterp(value as Interpolation)} options={INTERPS.map(value => ({ value, label: value }))} />
-              {interp === 'bezier' && <>
-                <CompactSelect label="Bezier preset" value={BEZIER_PRESETS.find(preset => JSON.stringify(preset.handles) === JSON.stringify(bezier))?.name ?? ''} onChange={name => { const preset = BEZIER_PRESETS.find(preset => preset.name === name); if (preset) setBezier(preset.handles); }} options={[{ value: '', label: 'Custom curve' }, ...BEZIER_PRESETS.map(preset => ({ value: preset.name, label: preset.name }))]} />
-                {([['x1', 'y1'], ['x2', 'y2']] as const).map(pair => <View key={pair[0]} style={s.grid2}>{pair.map(key => <View key={key} style={s.fieldBox}><Text style={s.fieldK}>{key}</Text><TextInput keyboardType="numeric" value={String(bezier[key])} onChangeText={value => setBezier(previous => ({ ...previous, [key]: key.startsWith('x') ? Math.max(0, Math.min(1, Number(value) || 0)) : Number(value) || 0 }))} style={s.fieldV} accessibilityLabel={`Bezier ${key}`} /></View>)}</View>)}
-              </>}
-              <ValueGraph layer={selMotion} prop={selectedProp} sources={sources} duration={comp.duration} time={time} />
+              {validKeys.length <= 1 ? <MotionCurveEditor layer={selMotion} property={selectedProp} source={sources.get(selMotion.sourceLayerId) ?? null}
+                duration={comp.duration} frameRate={comp.frameRate} time={time} selectedKeyframeId={selectedKfId}
+                onSelectKeyframe={(id, at) => selectKeyframe(selMotion, selectedProp, id, at)} onBeginEdit={beginEdit}
+                onChangeKeyframe={(id, patch) => patchLayer(selMotion.id, layer => updateKeyframe(layer, selectedProp, id, patch))} onEndEdit={endEdit} />
+                : <Text style={s.note}>Select one keyframe to edit its curve.</Text>}
             </Disclosure>
             <Disclosure title="Layer options">
               <CompactSelect label="Parent layer" value={selMotion.parentId ?? ''} disabled={selMotion.locked} onChange={value => patchLayer(selMotion.id, layer => ({ ...layer, parentId: value || null }))} options={[{ value: '', label: 'None' }, ...comp.layers.filter(other => canParent(comp.layers, selMotion.id, other.id)).map(other => ({ value: other.id, label: other.name }))]} />
@@ -395,10 +399,11 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
     </View>
   );
   const timeline = (
-      <View accessibilityLabel={`Timeline for ${comp.name}`} style={[s.timeline, narrow && { height: Math.min(260, winH * 0.38), paddingHorizontal: 8 }]}>
+      <View accessibilityLabel={`Timeline for ${comp.name}`} style={[s.timeline, autoKey && { borderTopColor: '#D9354C', borderTopWidth: 2 }, narrow && { height: Math.min(260, winH * 0.38), paddingHorizontal: 8 }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tlHead}>
           {!narrow && <Text style={s.tlTitle}>{comp.name}</Text>}
           <View style={s.transport}>
+            <EditorButton label={autoKey ? 'Auto-key on' : 'Auto-key off'} icon="diamond" selected={autoKey} onPress={() => setAutoKey(value => !value)} />
             <Pressable onPress={() => { setPlaying(false); setTime(0); }} style={s.tBtn} accessibilityLabel="Go to start"><Icon name="skipBack" size={18} color={t.color.text} /></Pressable>
             <EditorButton label="Previous frame" icon="chevL" iconOnly onPress={() => stepFrame(-1)} />
             <Pressable onPress={() => setPlaying((p) => !p)} style={[s.play, narrow && s.playTouch]} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'}><Icon name={playing ? 'pause' : 'play'} size={18} color="#FFFFFF" /></Pressable>
@@ -415,77 +420,9 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
             <Pressable onPress={() => setTlZoom((z) => Math.min(3, z + 0.25))} style={s.zoomStep} accessibilityLabel="Zoom timeline in"><Icon name="plus" size={10} color={t.color.textSecondary} /></Pressable>
           </View>
         </ScrollView>
-        <Text style={s.timelineSummary}>{totalTracks} track{totalTracks === 1 ? '' : 's'} · {totalKeyframes} keyframe{totalKeyframes === 1 ? '' : 's'}</Text>
-        <ScrollView style={{ maxHeight: 230 }} showsVerticalScrollIndicator={false}>
-          <View style={{ flexDirection: 'row' }}>
-            <View style={{ width: narrow ? 116 : 240 }}>
-              <View style={[s.trackHead, s.rulerHead, { height: 40 }]}><Text style={s.muted}>Layer / property</Text><Text style={s.muted}>{comp.frameRate} FPS</Text></View>
-              {[...comp.layers].reverse().flatMap((l) => {
-                const props = l.properties.length ? l.properties : [null];
-                return props.map((p) => {
-                  const prop = p?.property ?? null;
-                  const sel = selectedLayerId === l.id && (prop ? selectedProp === prop : true);
-                  const source = sources.get(l.sourceLayerId);
-                  const isBackground = l.name === 'Background';
-                  const iconName: IconName = isBackground ? 'rect' : prop ? 'diamond' : source?.type === 'text' ? 'diamond' : 'rect';
-                  const label = prop && !isBackground ? `${l.name} · ${propertyLabel(prop)}` : l.name;
-                  const valueText = prop ? (prop === 'opacity' ? `${Math.round(currentValue(l, prop) * 100)}%` : prop === 'rotation' || prop === 'rotationX' || prop === 'rotationY' ? `${Math.round(currentValue(l, prop))}°` : prop === 'scaleX' || prop === 'scaleY' ? `${Math.round(currentValue(l, prop) * 100)}%` : `${Math.round(currentValue(l, prop) * 100) / 100}`) : '';
-                  return (
-                    <Pressable key={`head-${l.id}-${prop ?? 'layer'}`} onPress={() => { setSelectedLayerId(l.id); if (prop) setSelectedProp(prop); setSelectedKfId(null); }} style={[s.trackHeadCell, sel && s.trackSel]}>
-                      <View style={s.trackName}>
-                        <Icon name={iconName} size={13} color={sel ? t.color.purple : t.color.textMuted} />
-                        <Text style={[s.trackText, sel && s.trackTextOn]} numberOfLines={1}>{label}{l.is3D ? ' · 3D' : ''}</Text>
-                        {!!valueText && <Text style={s.trackValue}>{valueText}</Text>}
-                      </View>
-                    </Pressable>
-                  );
-                });
-              })}
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator style={s.trackScroller}>
-              <View style={{ width: contentW }}>
-                <View style={[s.ruler, { width: contentW, height: 40 }]} {...(pans ? pans.ruler.panHandlers : {})}>
-                  <Pressable onPress={(e) => scrubTo(e.nativeEvent.locationX ?? 0)} style={s.rulerHit} accessibilityRole="button" accessibilityLabel="Scrub timeline">
-                    <View style={{ height: 18 }}>
-                      {rulerTicks.map((sec) => <Text key={sec} style={[s.tick, { position: 'absolute', left: sec * pxPerSec + 2 }]}>{fmtClock(sec, comp.frameRate).slice(0, 5)}</Text>)}
-                    </View>
-                    <View style={s.rulerBase} />
-                  </Pressable>
-                  <View style={[s.playhead, { left: time * pxPerSec }]} />
-                  <View style={[s.playheadTag, { left: Math.max(0, Math.min(contentW - 42, time * pxPerSec - 21)) }]}>
-                    <Text style={s.playheadText}>{fmtClock(time, comp.frameRate).slice(3)}</Text>
-                  </View>
-                </View>
-                {[...comp.layers].reverse().flatMap((l) => {
-                  const props = l.properties.length ? l.properties : [null];
-                  return props.map((p) => {
-                    const prop = p?.property ?? null;
-                    const sel = selectedLayerId === l.id && (prop ? selectedProp === prop : true);
-                    const keyframes = p?.keyframes ?? [];
-                    return (
-                      <View key={`lane-${l.id}-${prop ?? 'layer'}`} style={[s.trackLane, sel && s.trackSel]}>
-                        <View style={[s.trackArea, { width: contentW }]} {...(pans ? pans.lane.panHandlers : {})}>
-                          <Pressable onPress={(e) => { setSelectedLayerId(l.id); if (prop) setSelectedProp(prop); setPlaying(false); setTime(Math.max(0, Math.min(comp.duration, (e.nativeEvent.locationX ?? 0) / Math.max(12, pxPerSec)))); }} style={s.trackFill} accessibilityRole="button" accessibilityLabel={`Select ${l.name} and move playhead`}>
-                            <View style={[s.clipBar, { backgroundColor: sel ? '#E5E5E5' : '#F8F8F8', borderColor: sel ? '#D4D4D4' : 'transparent' }]} />
-                            {keyframes.map((k) => {
-                              const kfSel = prop != null && selectedLayerId === l.id && selectedProp === prop && selectedKfId === k.id;
-                              return (
-                                <Pressable key={k.id} onPress={() => prop && selectKeyframe(l, prop, k.id, k.time)} style={[s.keyframeWrap, { left: k.time * pxPerSec }]} accessibilityLabel={`Keyframe at ${fmtClock(k.time, comp.frameRate)}`}>
-                                  <View style={[s.keyframeMarker, kfSel && s.keyframeSel, { backgroundColor: kfSel ? '#171717' : '#525252' }]} />
-                                </Pressable>
-                              );
-                            })}
-                            <View style={[s.playhead, { left: time * pxPerSec }]} />
-                          </Pressable>
-                        </View>
-                      </View>
-                    );
-                  });
-                })}
-              </View>
-            </ScrollView>
-          </View>
-        </ScrollView>
+        <Timeline composition={comp} time={time} selected={validKeys} selectedLayerId={selectedLayerId} selectedProp={selectedProp}
+          onSelection={setSelectedKeys} onLayerSelect={(id, property) => { setSelectedLayerId(id); if (property) setSelectedProp(property); }}
+          onTimeChange={at => { setPlaying(false); setTime(at); }} onEdit={editTimeline} snap={snap} zoom={tlZoom} sources={sources} />
       </View>
   );
   return (
@@ -501,7 +438,7 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
           { label: 'Edit', items: [
             { label: 'Undo', icon: 'undo', shortcut: 'Ctrl+Z', action: undo, disabled: !canUndo },
             { label: 'Redo', icon: 'redo', shortcut: 'Ctrl+Shift+Z', action: redo, disabled: !canRedo },
-            { label: 'Refresh linked frame', action: () => { setSyncSuppressed(false); commit(syncProject(projRef.current)); }, separator: true },
+            { label: 'Refresh linked frame', action: () => commit(syncProject(projRef.current)), separator: true },
           ] },
           { label: 'View', items: [
             { label: 'Fit all frames', shortcut: 'Shift+1', action: () => setFitPageRequest(n => n + 1) },
@@ -519,7 +456,7 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
             { icon: 'layers' as const, label: 'Layers', active: showBrowser, press: () => { setShowInspector(false); setShowBrowser(!showBrowser); } },
             { icon: 'inspector' as const, label: 'Inspector', active: showInspector, press: () => { setShowBrowser(false); setShowInspector(!showInspector); } },
           ] : []),
-          { icon: 'undo', label: 'Undo motion edit', press: undo, disabled: !canUndo }, { icon: 'redo', label: 'Redo motion edit', press: redo, disabled: !canRedo },
+          { icon: 'undo', label: 'Undo', press: undo, disabled: !canUndo }, { icon: 'redo', label: 'Redo', press: redo, disabled: !canRedo },
           { icon: 'export', label: 'Export composition', press: () => setExporting(true) }
         ]} />
       <View style={s.body}>
@@ -532,7 +469,7 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
                 selectedLayerId={selectedLayerId} view={canvasView} initialFit={initialFit}
                 fitPageRequest={fitPageRequest} fitFrameRequest={fitFrameRequest} showSafe={showSafe}
                 onViewChange={setCanvasView} onFrameSelect={openFrame}
-                onLayerSelect={id => { setSelectedLayerId(id); setSelectedKfId(null); }}
+                onLayerSelect={id => { setSelectedLayerId(id); setSelectedKeys([]); }}
                 onTogglePlayback={() => setPlaying(value => !value)} />
               {compOrphaned && <Text style={s.orphanBadge}>Source frame deleted — animation kept in the timeline</Text>}
             </View>
@@ -546,106 +483,15 @@ export function MotionWorkspace({ project, durable, onChange, onBack, onDesign, 
   );
 }
 
-function TransformFields({ comp, selMotion, sources, time, patchLayer, interp, bezier }: { comp: Composition; selMotion: MotionLayer | null; sources: Map<string, DesignLayer>; time: number; patchLayer: (id: string, fn: (l: MotionLayer) => MotionLayer) => void; interp: Interpolation; bezier: BezierHandles }) {
-  const l = selMotion;
-  const num = (v: number) => String(Math.round(v * 100) / 100);
-  // Values come from the same evaluator as the preview, so the inspector can
-  // never disagree with the canvas. Editing writes a keyframe at the playhead
-  // with the currently chosen easing (previously it forced 'hold' and read
-  // stale keyframe values with hard-coded 120/84 fallbacks).
-  const evaluated = l ? evaluateMotionLayer(l, sources.get(l.sourceLayerId) ?? null, time, comp.camera.fov) : null;
-  const setProp = (prop: AnimatableProperty, v: number) => {
-    if (!l || l.locked) return;
-    const needs3D = is3DProperty(prop) && !l.is3D;
-    patchLayer(l.id, (prev) => upsertKeyframe(needs3D ? { ...prev, is3D: true } : prev, prop, time, v, interp, comp.frameRate, interp === 'bezier' ? bezier : undefined));
-  };
-  if (!l || !evaluated) {
-    return <Text style={s.note}>Select a layer to edit its transform.</Text>;
-  }
-  return (
-    <View>
-      <View style={s.grid2}>
-        <View style={s.fieldBox}><Text style={s.fieldK}>X</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.x)} onChangeText={(v) => setProp('x', Number(v) || 0)} style={s.fieldV} accessibilityLabel="Position X at playhead" /></View>
-        <View style={s.fieldBox}><Text style={s.fieldK}>Y</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.y)} onChangeText={(v) => setProp('y', Number(v) || 0)} style={s.fieldV} accessibilityLabel="Position Y at playhead" /></View>
-      </View>
-      <View style={s.grid2}>
-        <View style={s.fieldBox}><Text style={s.fieldK}>Scale X %</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.scaleX * 100)} onChangeText={(v) => setProp('scaleX', (Number(v) || 0) / 100)} style={s.fieldV} accessibilityLabel="Scale X percent" /></View>
-        <View style={s.fieldBox}><Text style={s.fieldK}>Scale Y %</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.scaleY * 100)} onChangeText={(v) => setProp('scaleY', (Number(v) || 0) / 100)} style={s.fieldV} accessibilityLabel="Scale Y percent" /></View>
-      </View>
-      <View style={s.grid2}>
-        <View style={s.fieldBox}><Text style={s.fieldK}>W</Text><Text style={s.fieldV}>{Math.round(sources.get(l.sourceLayerId)?.width ?? comp.width)}</Text></View>
-        <View style={s.fieldBox}><Text style={s.fieldK}>H</Text><Text style={s.fieldV}>{Math.round(sources.get(l.sourceLayerId)?.height ?? comp.height)}</Text></View>
-      </View>
-      <View style={s.grid2}>
-        <View style={s.fieldBox}><Text style={s.fieldK}>∠ °</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.rotation)} onChangeText={(v) => setProp('rotation', Number(v) || 0)} style={s.fieldV} accessibilityLabel="Rotation degrees" /></View>
-        <View style={s.fieldBox}><Text style={s.fieldK}>Opacity %</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.opacity * 100)} onChangeText={(v) => setProp('opacity', Math.max(0, Math.min(100, Number(v) || 0)) / 100)} style={s.fieldV} accessibilityLabel="Opacity percent" /></View>
-      </View>
-      <View style={s.grid2}>
-        <View style={s.fieldBox}><Text style={s.fieldK}>Anchor X</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.anchorX)} onChangeText={(v) => setProp('anchorX', Number(v) || 0)} style={s.fieldV} accessibilityLabel="Anchor X at playhead" /></View>
-        <View style={s.fieldBox}><Text style={s.fieldK}>Anchor Y</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.anchorY)} onChangeText={(v) => setProp('anchorY', Number(v) || 0)} style={s.fieldV} accessibilityLabel="Anchor Y at playhead" /></View>
-      </View>
-      {comp.classic3D && l.is3D && (
-        <View style={s.grid2}>
-          <View style={s.fieldBox}><Text style={s.fieldK}>Z</Text><TextInput editable={!l.locked} keyboardType="numeric" value={num(evaluated.z)} onChangeText={(v) => setProp('z', Number(v) || 0)} style={s.fieldV} accessibilityLabel="Z position" /></View>
-          <View style={s.fieldBox}><Text style={s.fieldK}>Rot X/Y</Text><Text style={s.fieldV}>{num(evaluated.rotationX)}° / {num(evaluated.rotationY)}°</Text></View>
-        </View>
-      )}
-      <Text style={s.note}>Edits add keyframes at {formatTimecode(time, comp.frameRate)}.</Text>
-    </View>
-  );
-}
-/** Live value graph: samples the real evaluator for the selected property, so
- * the curve always matches playback/export. Replaces the static Figma easing
- * illustration, which could not reflect user keyframes. */
-function ValueGraph({ layer, prop, sources, duration, time }: { layer: MotionLayer | null; prop: AnimatableProperty; sources: Map<string, DesignLayer>; duration: number; time: number }) {
-  const W = 240, H = 116, PAD = 10;
-  const keyframes = useMemo(() => (layer ? findProp(layer, prop)?.keyframes ?? [] : []), [layer, prop]);
-  const source = layer ? sources.get(layer.sourceLayerId) ?? null : null;
-  const samples = useMemo(() => {
-    if (!layer) return [] as { x: number; y: number }[];
-    const values: number[] = [];
-    const N = 28;
-    for (let i = 0; i <= N; i++) {
-      const tt = (i / N) * duration;
-      const ev = evaluateMotionLayer(layer, source, tt);
-      values.push((ev as unknown as Record<string, number>)[prop] ?? 0);
-    }
-    const min = Math.min(...values, ...keyframes.map((k) => k.value));
-    const max = Math.max(...values, ...keyframes.map((k) => k.value));
-    const span = Math.max(1e-6, max - min);
-    return values.map((v, i) => ({ x: PAD + (i / N) * (W - PAD * 2), y: H - PAD - ((v - min) / span) * (H - PAD * 2) }));
-  }, [layer, prop, duration, source, keyframes]);
-  if (!layer) return <View style={s.graph}><Text style={s.muted}>Select a layer to see its value graph.</Text></View>;
-  if (!keyframes.length) return <View style={s.graph}><Text style={s.muted}>Add a keyframe to view the curve.</Text></View>;
-  const points = samples.map((p) => `${p.x},${p.y}`).join(' ');
-  const minV = Math.min(...keyframes.map((k) => k.value));
-  const maxV = Math.max(...keyframes.map((k) => k.value));
-  return (
-    <View style={s.graph} accessibilityLabel={`Value graph for ${prop}`}>
-      <svg width={W} height={H}>
-        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={PAD + f * (W - PAD * 2)} y1={PAD} x2={PAD + f * (W - PAD * 2)} y2={H - PAD} stroke="#E5E5E5" strokeWidth={1} />)}
-        <line x1={PAD} y1={H / 2} x2={W - PAD} y2={H / 2} stroke="#E5E5E5" strokeWidth={1} />
-        <polyline points={points} fill="none" stroke="#171717" strokeWidth={2} />
-        {keyframes.map((k) => {
-          const span = Math.max(1e-6, maxV - minV);
-          const cx = PAD + (k.time / Math.max(0.001, duration)) * (W - PAD * 2);
-          const cy = H - PAD - ((k.value - minV) / span) * (H - PAD * 2);
-          return <circle key={k.id} cx={cx} cy={cy} r={3.5} fill="#171717" />;
-        })}
-        <line x1={PAD + (time / Math.max(0.001, duration)) * (W - PAD * 2)} y1={PAD} x2={PAD + (time / Math.max(0.001, duration)) * (W - PAD * 2)} y2={H - PAD} stroke="#B91C1C" strokeWidth={1} />
-      </svg>
-      <Text style={s.muted}>{propertyLabel(prop)} · {keyframes.length} keyframes</Text>
-    </View>
-  );
-}
-
-function Disclosure({ title, children }: { title: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+function Disclosure({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => { if (defaultOpen) setOpen(true); }, [defaultOpen]);
   return <View style={s.disclosure}>
-    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={s.disclosureTitle}>
-      <Icon name={open ? 'chevD' : 'chevR'} size={12} color={t.color.textSecondary} /><Text style={s.secLabel}>{title}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)} style={s.disclosureTitle}>
+      <Icon name={open ? 'chevD' : 'chevR'} size={12} color={t.color.textSecondary} />
+      <Text style={s.secLabel}>{title}</Text>
     </Pressable>
-    {open && <View style={{ paddingBottom: 10 }}>{children}</View>}
+    {open && children}
   </View>;
 }
 

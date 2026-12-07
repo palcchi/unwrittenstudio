@@ -1,13 +1,14 @@
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { DesignWorkspace } from '../features/design/DesignWorkspace';
-import { useProjects } from '../features/projects/ProjectStore';
-import { ensureComposition, syncProject } from '../domain/project/project';
+import { useProjects, useProjectEditor } from '../features/projects/ProjectStore';
+import { ensureComposition } from '../domain/project/project';
 
 export function DesignPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
-  const { projects, setProjects, durable } = useProjects();
+  const { projects, durable } = useProjects();
+  const editor = useProjectEditor(id);
   const project = projects.find(p => p.id === id);
   if (!project) return <Navigate to="/" replace />;
 
@@ -25,14 +26,12 @@ export function DesignPage() {
       durable={durable}
       doc={project.design}
       projectName={project.name}
-      onChange={design => setProjects(previous => previous.map(p => p.id === id
-        ? { ...p, design, updatedAt: Date.now() }
-        : p))}
-      onBack={() => navigate('/', { replace: true })}
+      history={editor.history}
+      onChange={(design, phase) => editor.change(current => ({ ...current, design }), phase)}
+      onBack={() => { editor.history.end(); navigate('/', { replace: true }); }}
       onMotion={frameId => {
-        setProjects(previous => previous.map(p => p.id === id
-          ? syncProject(ensureComposition(p, frameId))
-          : p));
+        editor.history.end();
+        editor.change(current => ensureComposition(current, frameId), 'system');
         const next = new URLSearchParams({ frame: frameId });
         const pageId = project.design.layers.find(layer => layer.id === frameId)?.pageId;
         if (pageId) next.set('page', pageId);

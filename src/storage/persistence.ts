@@ -26,16 +26,37 @@ function writeKey(key: string, v: string): boolean {
 }
 
 type RecordValue = Record<string, unknown>;
-const record = (value: unknown): value is RecordValue => typeof value === 'object' && value !== null;
+const record = (value: unknown): value is RecordValue => typeof value === 'object' && value !== null && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const positive = (value: unknown) => finite(value) && value > 0;
 const named = (value: RecordValue) => typeof value.id === 'string' && typeof value.name === 'string';
+
+function usableAutoLayout(value: unknown) {
+  if (!record(value) || !record(value.padding)) return false;
+  const padding = value.padding;
+  return ['horizontal', 'vertical'].includes(String(value.direction))
+    && finite(value.gap) && value.gap >= 0
+    && ['top', 'right', 'bottom', 'left'].every(key => finite(padding[key]) && padding[key] >= 0)
+    && ['start', 'center', 'end'].includes(String(value.align))
+    && ['fixed', 'hug'].includes(String(value.width)) && ['fixed', 'hug'].includes(String(value.height));
+}
+function usableComponent(value: unknown) {
+  if (!record(value)) return false;
+  if (value.kind === 'main') return true;
+  return value.kind === 'instance' && typeof value.sourceId === 'string'
+    && record(value.layerIds) && Object.values(value.layerIds).every(id => typeof id === 'string')
+    && record(value.overrides) && Object.values(value.overrides).every(keys => Array.isArray(keys) && keys.every(key => typeof key === 'string'));
+}
 
 function usableLayer(value: unknown) {
   if (!record(value) || !named(value) || typeof value.type !== 'string') return false;
   return ['x', 'y', 'width', 'height', 'opacity', 'rotation', 'scaleX', 'scaleY', 'strokeWidth', 'cornerRadius'].every(k => finite(value[k]))
     && (value.type !== 'frame' || (positive(value.width) && positive(value.height)))
     && ['fill', 'stroke'].every(k => typeof value[k] === 'string')
+    && (value.autoLayout === undefined || usableAutoLayout(value.autoLayout))
+    && (value.layoutSizing === undefined || (record(value.layoutSizing)
+      && ['fixed', 'fill'].includes(String(value.layoutSizing.width)) && ['fixed', 'fill'].includes(String(value.layoutSizing.height))))
+    && (value.component === undefined || usableComponent(value.component))
     && (value.text == null || typeof value.text === 'string')
     && (value.textRuns == null || (Array.isArray(value.textRuns) && value.textRuns.every(run =>
       record(run) && typeof run.text === 'string' && typeof run.fill === 'string' && finite(run.fontSize))));
@@ -48,6 +69,8 @@ function usableComposition(value: unknown) {
     && Array.isArray(value.lights) && value.lights.every(light => record(light) && named(light))
     && Array.isArray(value.layers) && value.layers.every(layer => record(layer) && named(layer)
       && typeof layer.sourceLayerId === 'string' && Array.isArray(layer.properties)
+      && (layer.baseValues === undefined || (record(layer.baseValues) && Object.entries(layer.baseValues).every(([key, value]) =>
+        ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity', 'z', 'rotationX', 'rotationY', 'anchorX', 'anchorY'].includes(key) && finite(value))))
       && layer.properties.every(track => record(track) && typeof track.property === 'string'
         && Array.isArray(track.keyframes) && track.keyframes.every(key => record(key)
           && typeof key.id === 'string' && finite(key.time) && finite(key.value))));

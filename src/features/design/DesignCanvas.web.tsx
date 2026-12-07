@@ -18,19 +18,23 @@ import {
   type Point,
 } from "../../domain/design/geometry";
 import type { CanvasProps } from "./DesignCanvas.types";
+import { snapMove, snapResize, snapTargets, type SnapGuide, type SnapTarget, type ResizeHandle } from '../../domain/design/snapping';
+import { layoutManagedAxes } from '../../domain/design/layout';
 
 const blue = "#0D99FF";
-const handles = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+const handles: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 type Bounds = { x: number; y: number; width: number; height: number };
 type Gesture = {
+  pointerId: number;
   mode: "pan" | "move" | "resize" | "marquee" | "draw";
   start: Point;
   pan: Point;
   layers: DesignLayer[];
   ids: string[];
   base: CanvasProps["doc"];
-  handle?: string;
+  handle?: ResizeHandle;
   parent?: DesignLayer;
+  targets: SnapTarget[];
 };
 function fit(
   p: CanvasProps,
@@ -76,8 +80,22 @@ export function DesignCanvas(props: CanvasProps) {
   const gesture = useRef<Gesture | null>(null);
   const [space, setSpace] = useState(false);
   const [marquee, setMarquee] = useState<Bounds | null>(null);
+  const [guides, setGuides] = useState<SnapGuide[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  function cancelGesture() {
+    const cancelled = gesture.current;
+    if (!cancelled) return;
+    gesture.current = null;
+    setMarquee(null);
+    setGuides([]);
+    const p = current.current;
+    if (cancelled.mode === 'move' || cancelled.mode === 'resize') {
+      p.change(cancelled.base);
+      p.end();
+    } else if (cancelled.mode === 'pan') p.setView(p.zoom, cancelled.pan);
+    if (root.current?.hasPointerCapture(cancelled.pointerId)) root.current.releasePointerCapture(cancelled.pointerId);
+  }
   const { doc, zoom: scale, pan, selectedIds, tool, pageId } = props;
   const layers = pageLayers(doc, pageId);
   const canvasLayers = layers.filter((l) => layerState(doc, l).visible);
@@ -113,10 +131,12 @@ export function DesignCanvas(props: CanvasProps) {
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
         (e.target as HTMLElement)?.isContentEditable
       )
         return;
       if (e.code === "Space") {
+        if ((e.target as HTMLElement)?.closest?.('button, [role="button"], [role="tab"]')) return;
         e.preventDefault();
         setSpace(e.type === "keydown");
       }
@@ -135,7 +155,7 @@ export function DesignCanvas(props: CanvasProps) {
         fit(p, root.current, e.code === "Digit2");
       }
     };
-    const blur = () => setSpace(false);
+    const blur = () => { setSpace(false); cancelGesture(); };
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", key);
     window.addEventListener("blur", blur);
@@ -185,7 +205,7 @@ export function DesignCanvas(props: CanvasProps) {
     const q = localPoint(doc, l, p);
     return q.x >= 0 && q.x <= l.width && q.y >= 0 && q.y <= l.height;
   };
-  function start(e: ReactPointerEvent, layer?: DesignLayer, handle?: string) {
+  function start(e: ReactPointerEvent, layer?: DesignLayer, handle?: ResizeHandle) {
     if ((e.button !== 0 && e.button !== 1) || editing) return;
     e.preventDefault();
     e.stopPropagation();
@@ -193,6 +213,7 @@ export function DesignCanvas(props: CanvasProps) {
     root.current!.setPointerCapture(e.pointerId);
     const p = screenPoint(e),
       world = worldPoint(p);
+    setGuides([]);
     let ids = selectedIds,
       mode: Gesture["mode"] = "marquee";
     if (space || tool === "hand" || e.button === 1) mode = "pan";
@@ -225,18 +246,20 @@ export function DesignCanvas(props: CanvasProps) {
                 !l.locked &&
                 isInside(l, world),
             );
+    const moving = handle && layer
+      ? [layer]
+      : selectionRoots(doc, ids).filter((l) => !layerState(doc, l).locked && !layoutManagedAxes(doc, l).position);
     gesture.current = {
+      pointerId: e.pointerId,
       mode,
       start: mode === "pan" ? p : world,
       pan,
-      layers:
-        handle && layer
-          ? [layer]
-          : selectionRoots(doc, ids).filter((l) => !layerState(doc, l).locked),
+      layers: moving,
       ids,
       base: doc,
       handle,
       parent,
+      targets: mode === 'move' || mode === 'resize' ? snapTargets(doc, pageId, moving.map(item => item.id)) : [],
     };
     if (mode === "move" || mode === "resize") props.begin();
   }
@@ -262,61 +285,26 @@ export function DesignCanvas(props: CanvasProps) {
       });
       return;
     }
-    const patches = new Map(
-      g.layers.map((layer) => {
-        const { x: dx, y: dy } = parentDelta(g.base, layer, delta);
-        if (g.mode === "move")
-          return [
-            layer.id,
-            { x: Math.round(layer.x + dx), y: Math.round(layer.y + dy) },
-          ] as const;
-        const angle = (layer.rotation * Math.PI) / 180;
-        const lx =
-            (dx * Math.cos(angle) + dy * Math.sin(angle)) / (layer.scaleX || 1),
-          ly =
-            (-dx * Math.sin(angle) + dy * Math.cos(angle)) /
-            (layer.scaleY || 1),
-          h = g.handle!;
-        const width = Math.max(
-          4,
-          layer.width + (h.includes("e") ? lx : h.includes("w") ? -lx : 0),
-        );
-        const height = Math.max(
-          4,
-          layer.height + (h.includes("s") ? ly : h.includes("n") ? -ly : 0),
-        );
-        const cx =
-            ((width - layer.width) / 2) *
-            (h.includes("w") ? -1 : 1) *
-            layer.scaleX,
-          cy =
-            ((height - layer.height) / 2) *
-            (h.includes("n") ? -1 : 1) *
-            layer.scaleY;
-        return [
-          layer.id,
-          {
-            width,
-            height,
-            x:
-              layer.x +
-              layer.width / 2 +
-              cx * Math.cos(angle) -
-              cy * Math.sin(angle) -
-              width / 2,
-            y:
-              layer.y +
-              layer.height / 2 +
-              cx * Math.sin(angle) +
-              cy * Math.cos(angle) -
-              height / 2,
-          },
-        ] as const;
-      }),
-    );
+    const patches = new Map<string, Partial<DesignLayer>>();
+    if (g.mode === 'move') {
+      const snapped = snapMove(g.layers.map(layer => worldBounds(g.base, layer)), delta, g.targets, scale, !e.altKey);
+      setGuides(snapped.guides);
+      for (const layer of g.layers) {
+        const local = parentDelta(g.base, layer, snapped.delta);
+        patches.set(layer.id, { x: layer.x + local.x, y: layer.y + local.y });
+      }
+    } else if (g.mode === 'resize' && g.handle && g.layers[0]) {
+      const snapped = snapResize(g.base, g.layers[0], g.handle, delta, g.targets, scale, !e.altKey);
+      setGuides(snapped.guides);
+      const { x, y, width, height } = snapped.layer;
+      patches.set(snapped.layer.id, { x, y, width, height });
+    }
+    // Geometry is measured from pointer-down, but component override metadata
+    // and derived layout updates from the previous preview must stay current.
+    const live = current.current.doc;
     props.change({
-      ...g.base,
-      layers: g.base.layers.map((l) =>
+      ...live,
+      layers: live.layers.map((l) =>
         patches.has(l.id) ? { ...l, ...patches.get(l.id) } : l,
       ),
     });
@@ -325,6 +313,7 @@ export function DesignCanvas(props: CanvasProps) {
     const g = gesture.current;
     if (!g) return;
     gesture.current = null;
+    setGuides([]);
     if (root.current?.hasPointerCapture(e.pointerId))
       root.current.releasePointerCapture(e.pointerId);
     if (g.mode === "move" || g.mode === "resize") props.end();
@@ -537,6 +526,9 @@ export function DesignCanvas(props: CanvasProps) {
       ref={root}
       tabIndex={-1}
       aria-label="Design canvas"
+      data-zoom={scale}
+      data-pan-x={pan.x}
+      data-pan-y={pan.y}
       onDoubleClick={(e) => {
         if (tool !== "move" || editing || space) return;
         const point = worldPoint(screenPoint(e));
@@ -558,12 +550,12 @@ export function DesignCanvas(props: CanvasProps) {
       onPointerDown={(e) => start(e)}
       onPointerMove={move}
       onPointerUp={finish}
-      onPointerCancel={(e) => {
-        gesture.current = null;
-        setMarquee(null);
-        props.end();
-        if (root.current?.hasPointerCapture(e.pointerId))
-          root.current.releasePointerCapture(e.pointerId);
+      onPointerCancel={cancelGesture}
+      onLostPointerCapture={cancelGesture}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && gesture.current) {
+          event.preventDefault(); event.stopPropagation(); cancelGesture();
+        }
       }}
       style={{
         flex: 1,
@@ -639,7 +631,10 @@ export function DesignCanvas(props: CanvasProps) {
             }}
           >
             {!layerState(doc, layer).locked &&
-              handles.map((handle) => (
+              handles.filter(handle => {
+                const managed = layoutManagedAxes(doc, layer);
+                return !((managed.width && /[we]/.test(handle)) || (managed.height && /[ns]/.test(handle)));
+              }).map((handle) => (
                 <div
                   key={handle}
                   aria-label={`Resize ${handle} ${layer.name}`}
@@ -699,6 +694,17 @@ export function DesignCanvas(props: CanvasProps) {
           }}
         />
       )}
+      {guides.length > 0 && <>
+        <svg aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'hidden' }}>
+          {guides.map((guide, index) => <line key={index} data-snap-guide={guide.axis}
+            x1={origin.x + (guide.axis === 'x' ? guide.position : guide.from) * scale - (guide.axis === 'y' ? 6 : 0)}
+            y1={origin.y + (guide.axis === 'y' ? guide.position : guide.from) * scale - (guide.axis === 'x' ? 6 : 0)}
+            x2={origin.x + (guide.axis === 'x' ? guide.position : guide.to) * scale + (guide.axis === 'y' ? 6 : 0)}
+            y2={origin.y + (guide.axis === 'y' ? guide.position : guide.to) * scale + (guide.axis === 'x' ? 6 : 0)}
+            stroke="#E54897" strokeWidth={1} />)}
+        </svg>
+        <span style={{ position: 'absolute', left: 12, bottom: 10, pointerEvents: 'none', font: '11px Inter, sans-serif', color: '#777', background: '#fff', padding: '3px 5px' }}>Hold Alt to ignore snapping</span>
+      </>}
       {!layers.length && (
         <div
           style={{

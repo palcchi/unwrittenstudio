@@ -71,6 +71,8 @@ export type EvaluatedLayer = {
 /** Base value of a property comes from the Design source layer, except anchor
  * which Motion owns (stored on the MotionLayer until keyframed). */
 export function baseValue(source: DesignLayer | null, p: AnimatableProperty, motion?: MotionLayer): number {
+  const override = motion?.baseValues?.[p];
+  if (override !== undefined && Number.isFinite(override)) return override;
   if (p === 'anchorX') return motion?.anchorX ?? 0;
   if (p === 'anchorY') return motion?.anchorY ?? 0;
   if (!source) return p === 'scaleX' || p === 'scaleY' || p === 'opacity' ? 1 : 0;

@@ -3,6 +3,17 @@ import type { DesignPage } from './pages';
 // it references layers by stable ID (see domain/motion/composition.ts).
 export type LayerKind = 'frame' | 'rectangle' | 'ellipse' | 'line' | 'text' | 'image' | 'group';
 
+export type AutoLayout = {
+  direction: 'horizontal' | 'vertical';
+  gap: number;
+  padding: { top: number; right: number; bottom: number; left: number };
+  align: 'start' | 'center' | 'end';
+  width: 'fixed' | 'hug';
+  height: 'fixed' | 'hug';
+};
+export type LayoutSizing = { width: 'fixed' | 'fill'; height: 'fixed' | 'fill' };
+export type DesignComponent = { kind: 'main' } | { kind: 'instance'; sourceId: string; layerIds: Record<string, string>; overrides: Record<string, string[]> };
+
 export type DesignLayer = {
   id: string; name: string; type: LayerKind;
   pageId?: string;
@@ -18,6 +29,9 @@ export type DesignLayer = {
   renderAtFitScale?: boolean; motionEnabled?: boolean;
   prototypeTargetId?: string;
   clip?: boolean; // frames clip children
+  autoLayout?: AutoLayout; // optional stack layout on frames/groups
+  layoutSizing?: LayoutSizing; // child dimensions inside an auto-layout parent
+  component?: DesignComponent;
 };
 
 export type DesignDocument = {

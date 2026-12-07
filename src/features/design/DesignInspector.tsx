@@ -1,5 +1,7 @@
 import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import type { ReactNode } from 'react';
 import type { DesignLayer } from '../../domain/design/document';
+import { commonLayerValue } from '../../domain/design/selection';
 import { Text, TextInput } from '../../theme/typography';
 import { tokens as t } from '../../theme/tokens';
 import { ColorSwatch } from '../editor/ColorSwatch';
@@ -12,26 +14,39 @@ export const alignmentOptions: { value: Alignment; icon: IconName; label: string
   { value: 'right', icon: 'alignRight', label: 'Align right' }, { value: 'top', icon: 'alignTop', label: 'Align top' },
   { value: 'centerY', icon: 'alignCenterV', label: 'Align centerY' }, { value: 'bottom', icon: 'alignBottom', label: 'Align bottom' },
 ];
-type Props = { canAlign?: boolean; inheritedLocked?: boolean; layer: DesignLayer; count: number; update: (patch: Partial<DesignLayer>, record?: boolean) => void;
+type Props = { canAlign?: boolean; inheritedLocked?: boolean; layer: DesignLayer; count: number; selectedLayers?: DesignLayer[]; lockedCount?: number; layoutControls?: ReactNode; managed?: { position: boolean; width: boolean; height: boolean }; flip?: (axis: 'x' | 'y') => void; update: (patch: Partial<DesignLayer>, record?: boolean) => void;
   begin: () => void; end: () => void; align: (value: Alignment) => void; duplicate: () => void; remove: () => void; reorder: (dir: 1 | -1) => void };
-export function DesignInspector({ canAlign = true, inheritedLocked = false, layer, count, update, begin, end, align }: Props) {
-  const disabled = layer.locked || inheritedLocked;
+export function DesignInspector({ canAlign = true, inheritedLocked = false, layer, count, selectedLayers = [layer], lockedCount, layoutControls, managed, flip, update, begin, end, align }: Props) {
+  const multiple = count > 1;
+  const locked = lockedCount ?? selectedLayers.filter(item => item.locked).length;
+  const disabled = multiple ? locked >= selectedLayers.length : layer.locked || inheritedLocked;
+  const mixed = (key: keyof DesignLayer) => multiple && commonLayerValue(selectedLayers, key) === undefined;
+  const allLocked = selectedLayers.every(item => item.locked);
+  const allFrames = selectedLayers.every(item => item.type === 'frame');
+  const visibility = mixed('visible') ? 'mixed' : layer.visible ? 'visible' : 'hidden';
+  const fieldManaged = (key: keyof DesignLayer) => (key === 'x' || key === 'y') ? managed?.position : key === 'width' ? managed?.width : key === 'height' ? managed?.height : false;
   const number = (key: keyof DesignLayer, value: number, label: string, prefix: string, min = -Infinity, max = Infinity) =>
-    <PropertyField label={label} prefix={prefix} numeric value={value} disabled={disabled} onFocus={begin} onBlur={end}
+    <PropertyField label={label} prefix={prefix} numeric value={value} mixed={mixed(key)} disabled={disabled || fieldManaged(key)} onFocus={begin} onBlur={end}
       onChange={text => update({ [key]: Math.min(max, Math.max(min, Number(text))) }, false)} />;
   const setText = (patch: Partial<DesignLayer>, record = true) => {
+    if (multiple) { update(patch, record); return; }
     const runs = layer.textRuns;
     const updated = runs?.map((run, i) => i === (runs.length > 1 ? 1 : 0) ? { ...run, ...patch } : run);
     update({ ...patch, ...(updated ? { textRuns: updated } : {}) }, record);
   };
+  const swatch = (key: 'fill' | 'stroke', label: string, change: (color: string) => void) => <View>
+    <ColorSwatch value={mixed(key) ? '#000000' : layer[key]} label={label} disabled={disabled} begin={begin} end={end} change={change} />
+    {mixed(key) && <View pointerEvents="none" style={s.mixedSwatch}><Text style={s.mixedDash}>—</Text></View>}
+  </View>;
   return <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <InspectorSection title={count > 1 ? `${count} layers selected` : layer.type[0].toUpperCase() + layer.type.slice(1)}
-      action={<EditorButton disabled={inheritedLocked} label={inheritedLocked ? 'Locked by parent' : layer.locked ? 'Unlock selected' : 'Lock selected'} icon={inheritedLocked || layer.locked ? 'lock' : 'unlock'} iconOnly onPress={() => update({ locked: !layer.locked })} />}>
-      <PropertyField label="Layer name" value={layer.name} disabled={disabled} onFocus={begin} onBlur={end} onChange={name => update({ name }, false)} />
+      action={<EditorButton disabled={!multiple && inheritedLocked} label={!multiple && inheritedLocked ? 'Locked by parent' : allLocked ? 'Unlock selected' : 'Lock selected'} icon={allLocked || (!multiple && inheritedLocked) ? 'lock' : 'unlock'} iconOnly onPress={() => update({ locked: !allLocked })} />}>
+      {multiple ? <Text accessibilityLabel="Selection summary" style={ui.subtle}>{locked ? `${locked} locked · edits apply to unlocked layers` : 'Edit shared properties of the selection'}</Text>
+        : <PropertyField label="Layer name" value={layer.name} disabled={disabled} onFocus={begin} onBlur={end} onChange={name => update({ name }, false)} />}
       <View style={s.visibility}>
-        <Text style={s.label}>Visibility</Text>
+        <Text style={s.label}>Visibility{visibility === 'mixed' ? ' · Mixed' : ''}</Text>
         <View style={s.visibilityControl}>
-          <SegmentedControl label="Layer visibility" value={layer.visible ? 'visible' : 'hidden'}
+          <SegmentedControl label="Layer visibility" value={visibility}
             onChange={value => update({ visible: value === 'visible' })}
             options={[
               { value: 'visible', label: '', accessibilityLabel: 'Show selected', icon: 'eye' },
@@ -42,23 +57,28 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
     </InspectorSection>
     <InspectorSection title="Position">
       <View style={s.alignment}>{alignmentOptions.map(option =>
-        <EditorButton key={option.value} label={option.label} icon={option.icon} iconOnly disabled={disabled || !canAlign} onPress={() => align(option.value)} />)}</View>
+        <EditorButton key={option.value} label={option.label} icon={option.icon} iconOnly disabled={disabled || !canAlign || managed?.position} onPress={() => align(option.value)} />)}</View>
       <View style={ui.fieldRow}>{number('x', layer.x, 'Position X', 'X')}{number('y', layer.y, 'Position Y', 'Y')}</View>
+      {multiple && <Text style={[ui.subtle, { marginBottom: 8 }]}>Positions are relative to each layer’s parent.</Text>}
+      {managed?.position && <Text style={[ui.subtle, { marginBottom: 8 }]}>Position follows auto layout.</Text>}
       <View style={ui.fieldRow}>{number('rotation', layer.rotation, 'Rotation degrees', '°')}
         <View style={[ui.row, { flex: 1, justifyContent: 'space-around' }]}>
-          <EditorButton iconOnly icon="flipH" label="Flip horizontal" disabled={disabled} onPress={() => update({ scaleX: -layer.scaleX })} />
-          <EditorButton iconOnly icon="flipV" label="Flip vertical" disabled={disabled} onPress={() => update({ scaleY: -layer.scaleY })} />
+          <EditorButton iconOnly icon="flipH" label="Flip horizontal" disabled={disabled || (multiple && !flip)} onPress={() => flip ? flip('x') : update({ scaleX: -layer.scaleX })} />
+          <EditorButton iconOnly icon="flipV" label="Flip vertical" disabled={disabled || (multiple && !flip)} onPress={() => flip ? flip('y') : update({ scaleY: -layer.scaleY })} />
         </View></View>
     </InspectorSection>
     <InspectorSection title="Layout">
       <View style={ui.fieldRow}>{number('width', layer.width, 'Width', 'W', 4)}{number('height', layer.height, 'Height', 'H', 4)}</View>
       <View style={ui.fieldRow}>
-        <PropertyField label="Scale X percent" prefix="SX %" value={Math.round(layer.scaleX * 100)} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => update({ scaleX: Number(text) / 100 }, false)} />
-        <PropertyField label="Scale Y percent" prefix="SY %" value={Math.round(layer.scaleY * 100)} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => update({ scaleY: Number(text) / 100 }, false)} />
+        <PropertyField label="Scale X percent" prefix="SX %" value={Math.round(layer.scaleX * 100)} mixed={mixed('scaleX')} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => update({ scaleX: Number(text) / 100 }, false)} />
+        <PropertyField label="Scale Y percent" prefix="SY %" value={Math.round(layer.scaleY * 100)} mixed={mixed('scaleY')} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => update({ scaleY: Number(text) / 100 }, false)} />
       </View>
-      {layer.type === 'frame' && <View style={s.toggleRow}><Text style={s.label}>Clip content</Text><Switch accessibilityLabel="Clip content" disabled={disabled} value={!!layer.clip} onValueChange={clip => update({ clip })} trackColor={{ true: t.color.primary }} /></View>}
+      {allFrames && <View style={s.toggleRow}><Text style={s.label}>Clip content{mixed('clip') ? ' · Mixed' : ''}</Text>{multiple
+        ? <View style={{ width: 108 }}><SegmentedControl label="Clip selected frames" disabled={disabled} value={mixed('clip') ? 'mixed' : layer.clip ? 'on' : 'off'} onChange={value => update({ clip: value === 'on' })} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} /></View>
+        : <Switch accessibilityLabel="Clip content" disabled={disabled} value={!!layer.clip} onValueChange={clip => update({ clip })} trackColor={{ true: t.color.primary }} />}</View>}
     </InspectorSection>
-    {layer.type === 'text' && <InspectorSection title="Typography">
+    {layoutControls}
+    {!multiple && layer.type === 'text' && <InspectorSection title="Typography">
       <View style={s.font}><Text style={s.label}>Inter</Text><Text style={ui.subtle}>Aa</Text></View>
       <View style={ui.fieldRow}><PropertyField label="Font size" prefix="Size" value={layer.fontSize ?? 32} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => setText({ fontSize: Math.max(1, Number(text)) }, false)} />
         <PropertyField label="Font weight" prefix="Weight" value={layer.fontWeight ?? '400'} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => setText({ fontWeight: String(Math.max(100, Math.min(900, Math.round(Number(text) / 100) * 100))) }, false)} /></View>
@@ -69,17 +89,17 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
     </InspectorSection>}
     <InspectorSection title="Appearance">
       <View style={ui.fieldRow}>
-        <PropertyField label="Opacity percent" prefix="Opacity %" value={Math.round(layer.opacity * 100)} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => update({ opacity: Math.max(0, Math.min(1, Number(text) / 100)) }, false)} />
+        <PropertyField label="Opacity percent" prefix="Opacity %" value={Math.round(layer.opacity * 100)} mixed={mixed('opacity')} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => update({ opacity: Math.max(0, Math.min(1, Number(text) / 100)) }, false)} />
         {number('cornerRadius', layer.cornerRadius, 'Corner radius', 'Radius', 0)}
       </View>
     </InspectorSection>
     <InspectorSection title="Fill">
-      <PropertyField label="Fill color hex" value={layer.fill} disabled={disabled} onFocus={begin} onBlur={end} onChange={fill => setText({ fill: fill.startsWith('#') ? fill : '#' + fill }, false)}
-        leading={<ColorSwatch value={layer.fill} label="Choose fill color" disabled={disabled} begin={begin} end={end} change={fill => setText({ fill }, false)} />} />
+      <PropertyField label="Fill color hex" value={layer.fill} mixed={mixed('fill')} disabled={disabled} onFocus={begin} onBlur={end} onChange={fill => setText({ fill: fill.startsWith('#') ? fill : '#' + fill }, false)}
+        leading={swatch('fill', 'Choose fill color', fill => setText({ fill }, false))} />
     </InspectorSection>
     <InspectorSection title="Stroke">
-      <View style={ui.fieldRow}><PropertyField label="Stroke color hex" value={layer.stroke} disabled={disabled} onFocus={begin} onBlur={end} onChange={stroke => update({ stroke }, false)}
-        leading={<ColorSwatch value={layer.stroke} label="Choose stroke color" disabled={disabled} begin={begin} end={end} change={stroke => update({ stroke }, false)} />} />
+      <View style={ui.fieldRow}><PropertyField label="Stroke color hex" value={layer.stroke} mixed={mixed('stroke')} disabled={disabled} onFocus={begin} onBlur={end} onChange={stroke => update({ stroke }, false)}
+        leading={swatch('stroke', 'Choose stroke color', stroke => update({ stroke }, false))} />
         {number('strokeWidth', layer.strokeWidth, 'Stroke width', 'Width', 0)}</View>
     </InspectorSection>
   </ScrollView>;
@@ -91,4 +111,6 @@ const s = StyleSheet.create({
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6 },
   label: { fontSize: 12, color: t.color.text }, font: { paddingVertical: 4, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between' },
   textContent: { backgroundColor: t.color.field, borderRadius: 3, padding: 8, fontSize: 12, marginTop: 8, minHeight: 64, color: t.color.text },
+  mixedSwatch: { position: 'absolute', inset: 0, backgroundColor: '#ECECEC', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D4D4D4', borderRadius: 2 },
+  mixedDash: { color: '#525252', fontSize: 12 },
 });

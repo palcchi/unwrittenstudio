@@ -2,12 +2,17 @@
  * This is deliberately separate from the saved project document and backups.
  * Selections use Design source IDs so both workspaces refer to the same object.
  */
+import type { AnimatableProperty } from '../../domain/motion/composition';
+import type { KeyframeRef } from '../../domain/timeline/keyframes';
 export type CanvasView = { zoom: number; pan: { x: number; y: number } };
+export type MotionSelection = { layerId: string | null; property: AnimatableProperty; keys: KeyframeRef[] };
 export type PageSession = {
   view?: CanvasView;
   selectedIds?: string[];
   activeFrameId?: string;
   motionTimes?: Record<string, number>;
+  motionSelections?: Record<string, MotionSelection>;
+  autoKey?: boolean;
 };
 
 const sessions = new Map<string, Map<string, PageSession>>();
@@ -27,5 +32,6 @@ export function writePageSession(documentId: string, pageId: string, patch: Page
     ...previous,
     ...patch,
     ...(patch.motionTimes ? { motionTimes: { ...previous.motionTimes, ...patch.motionTimes } } : {}),
+    ...(patch.motionSelections ? { motionSelections: { ...previous.motionSelections, ...patch.motionSelections } } : {}),
   });
 }

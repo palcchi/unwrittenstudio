@@ -36,17 +36,18 @@ export function InspectorSection({ title, children, action }: { title: string; c
   return <View style={s.section}><View style={s.sectionHead}><Text style={s.sectionTitle}>{title}</Text>{action}</View>{children}</View>;
 }
 
-export function PropertyField({ label, value, onChange, prefix, leading, numeric, disabled, onFocus, onBlur }: {
+export function PropertyField({ label, value, onChange, prefix, leading, numeric, disabled, mixed = false, onFocus, onBlur }: {
   label: string; value: string | number; onChange: (text: string) => void; prefix?: string; numeric?: boolean;
-  leading?: ReactNode; disabled?: boolean; onFocus?: () => void; onBlur?: () => void;
+  leading?: ReactNode; disabled?: boolean; mixed?: boolean; onFocus?: () => void; onBlur?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
-  const formatted = String(typeof value === 'number' ? Math.round(value * 100) / 100 : value);
+  const formatted = mixed ? '' : String(typeof value === 'number' ? Math.round(value * 100) / 100 : value);
   const [draft, setDraft] = useState(formatted);
   return <View style={[s.field, focused && s.focused, disabled && s.disabled]}>
     {leading}
     {prefix && <Text style={s.prefix}>{prefix}</Text>}
-    <TextInput accessibilityLabel={label} editable={!disabled} keyboardType={numeric ? 'numeric' : 'default'}
+    <TextInput accessibilityLabel={label} editable={!disabled} keyboardType={numeric ? 'numeric' : 'default'} placeholder={mixed ? 'Mixed' : undefined}
+      placeholderTextColor={t.color.textMuted}
       value={focused ? draft : formatted} onChangeText={text => {
         setDraft(text);
         // Allow intermediate signs/decimal points without persisting NaN geometry.
