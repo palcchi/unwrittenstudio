@@ -6,7 +6,7 @@ type Instance = Extract<DesignComponent, { kind: 'instance' }>;
 const properties = ['name', 'x', 'y', 'width', 'height', 'rotation', 'scaleX', 'scaleY', 'opacity', 'visible', 'locked',
   'fill', 'stroke', 'strokeWidth', 'cornerRadius', 'text', 'fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'letterSpacing', 'textSizing', 'textAlign', 'textRuns', 'textRunGap', 'image',
   'label', 'labelFontSize', 'labelFontWeight', 'labelFill', 'renderAtFitScale', 'motionEnabled', 'prototypeTargetId',
-  'clip', 'autoLayout', 'layoutSizing'] as const satisfies readonly (keyof DesignLayer)[];
+  'clip', 'autoLayout', 'layoutSizing', 'sizeLimits', 'layoutPosition', 'constraints', 'constraintReference'] as const satisfies readonly (keyof DesignLayer)[];
 type Property = typeof properties[number];
 const propertySet = new Set<string>(properties);
 const numeric = new Set<Property>(['x', 'y', 'width', 'height', 'rotation', 'scaleX', 'scaleY', 'opacity', 'strokeWidth', 'cornerRadius', 'fontSize', 'lineHeight', 'letterSpacing', 'textRunGap', 'labelFontSize']);
@@ -163,7 +163,7 @@ export function markComponentOverrides(previous: DesignDocument, next: DesignDoc
       if (!old) continue;
       const managed = layoutManagedAxes(result, layer);
       for (const key of properties) {
-        if (layer.id === root.id && (key === 'x' || key === 'y')) continue;
+        if (layer.id === root.id && (key === 'x' || key === 'y' || key === 'constraintReference')) continue;
         if (((key === 'x' || key === 'y') && managed.position) || (key === 'width' && managed.width) || (key === 'height' && managed.height)) continue;
         if (numeric.has(key) && layer[key] !== undefined && !Number.isFinite(layer[key])) continue;
         if (same(old[key], layer[key])) continue;
@@ -224,6 +224,8 @@ function syncInstance(doc: DesignDocument, root: DesignLayer, source: DesignLaye
     }
     if (isRoot) {
       next.x = root.x; next.y = root.y; next.pageId = root.pageId;
+      if (next.constraints && root.constraintReference && same(next.constraints, root.constraints)) next.constraintReference = copy(root.constraintReference);
+      else delete next.constraintReference;
       next.component = { kind: 'instance', sourceId: source.id, layerIds: Object.fromEntries(ids), overrides: Object.fromEntries(overrides) };
     } else {
       delete next.pageId;

@@ -8,6 +8,7 @@ import { tokens as t } from '../../theme/tokens';
 import { ColorSwatch } from '../editor/ColorSwatch';
 import { EditorButton, InspectorSection, PropertyField, SegmentedControl, editorStyles as ui } from '../editor/EditorControls';
 import type { IconName } from '../../theme/icons';
+import { SizeLimitsControls } from './SizeLimitsControls';
 
 type Alignment = 'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom';
 export const alignmentOptions: { value: Alignment; icon: IconName; label: string }[] = [
@@ -15,9 +16,9 @@ export const alignmentOptions: { value: Alignment; icon: IconName; label: string
   { value: 'right', icon: 'alignRight', label: 'Align right' }, { value: 'top', icon: 'alignTop', label: 'Align top' },
   { value: 'centerY', icon: 'alignCenterV', label: 'Align centerY' }, { value: 'bottom', icon: 'alignBottom', label: 'Align bottom' },
 ];
-type Props = { canAlign?: boolean; inheritedLocked?: boolean; layer: DesignLayer; count: number; selectedLayers?: DesignLayer[]; lockedCount?: number; layoutControls?: ReactNode; managed?: { position: boolean; width: boolean; height: boolean }; flip?: (axis: 'x' | 'y') => void; update: (patch: Partial<DesignLayer>, record?: boolean) => void;
+type Props = { canAlign?: boolean; inheritedLocked?: boolean; layer: DesignLayer; count: number; selectedLayers?: DesignLayer[]; lockedCount?: number; layoutControls?: ReactNode; positionControls?: ReactNode; managed?: { position: boolean; width: boolean; height: boolean }; flip?: (axis: 'x' | 'y') => void; update: (patch: Partial<DesignLayer>, record?: boolean) => void;
   begin: () => void; end: () => void; align: (value: Alignment) => void; duplicate: () => void; remove: () => void; reorder: (dir: 1 | -1) => void };
-export function DesignInspector({ canAlign = true, inheritedLocked = false, layer, count, selectedLayers = [layer], lockedCount, layoutControls, managed, flip, update, begin, end, align }: Props) {
+export function DesignInspector({ canAlign = true, inheritedLocked = false, layer, count, selectedLayers = [layer], lockedCount, layoutControls, positionControls, managed, flip, update, begin, end, align }: Props) {
   const multiple = count > 1;
   const locked = lockedCount ?? selectedLayers.filter(item => item.locked).length;
   const disabled = multiple ? locked >= selectedLayers.length : layer.locked || inheritedLocked;
@@ -68,6 +69,7 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
           <EditorButton iconOnly icon="flipH" label="Flip horizontal" disabled={disabled || (multiple && !flip)} onPress={() => flip ? flip('x') : update({ scaleX: -layer.scaleX })} />
           <EditorButton iconOnly icon="flipV" label="Flip vertical" disabled={disabled || (multiple && !flip)} onPress={() => flip ? flip('y') : update({ scaleY: -layer.scaleY })} />
         </View></View>
+      {positionControls}
     </InspectorSection>
     <InspectorSection title="Layout">
       <View style={ui.fieldRow}>{number('width', layer.width, 'Width', 'W', 4)}{number('height', layer.height, 'Height', 'H', 4)}</View>
@@ -75,6 +77,7 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
         <PropertyField label="Scale X percent" prefix="SX" value={Math.round(layer.scaleX * 100)} mixed={mixed('scaleX')} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => update({ scaleX: Number(text) / 100 }, false)} />
         <PropertyField label="Scale Y percent" prefix="SY" value={Math.round(layer.scaleY * 100)} mixed={mixed('scaleY')} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => update({ scaleY: Number(text) / 100 }, false)} />
       </View>
+      {!multiple && <SizeLimitsControls key={layer.id} layer={layer} disabled={disabled} update={update} begin={begin} end={end} />}
       {allFrames && <View style={s.toggleRow}><Text style={s.label}>Clip content{mixed('clip') ? ' · Mixed' : ''}</Text>{multiple
         ? <View style={{ width: 108 }}><SegmentedControl label="Clip selected frames" disabled={disabled} value={mixed('clip') ? 'mixed' : layer.clip ? 'on' : 'off'} onChange={value => update({ clip: value === 'on' })} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} /></View>
         : <button type="button" role="switch" className="editor-switch" aria-label="Clip content" title="Clip content" aria-checked={!!layer.clip} disabled={disabled}

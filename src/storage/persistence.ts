@@ -40,7 +40,25 @@ function usableAutoLayout(value: unknown) {
     && finite(value.gap) && value.gap >= 0
     && ['top', 'right', 'bottom', 'left'].every(key => finite(padding[key]) && padding[key] >= 0)
     && ['start', 'center', 'end'].includes(String(value.align))
+    && (value.justify === undefined || ['start', 'center', 'end', 'space-between'].includes(String(value.justify)))
+    && (value.wrap === undefined || typeof value.wrap === 'boolean')
+    && (value.lineGap === undefined || (finite(value.lineGap) && value.lineGap >= 0 && value.lineGap <= 1_000_000))
     && ['fixed', 'hug'].includes(String(value.width)) && ['fixed', 'hug'].includes(String(value.height));
+}
+function usableSizeLimits(value: unknown) {
+  if (!record(value)) return false;
+  if (!['minWidth', 'maxWidth', 'minHeight', 'maxHeight'].every(key => value[key] === undefined
+    || (finite(value[key]) && value[key] >= 4 && value[key] <= 10_000_000))) return false;
+  return (value.minWidth === undefined || value.maxWidth === undefined || Number(value.minWidth) <= Number(value.maxWidth))
+    && (value.minHeight === undefined || value.maxHeight === undefined || Number(value.minHeight) <= Number(value.maxHeight));
+}
+function usableConstraints(value: unknown) {
+  return record(value) && ['start', 'center', 'end', 'stretch'].includes(String(value.horizontal))
+    && ['start', 'center', 'end', 'stretch'].includes(String(value.vertical));
+}
+function usableConstraintReference(value: unknown) {
+  return record(value) && ['parentWidth', 'parentHeight', 'x', 'y', 'width', 'height'].every(key => finite(value[key]))
+    && Number(value.parentWidth) >= 0 && Number(value.parentHeight) >= 0 && Number(value.width) >= 0 && Number(value.height) >= 0;
 }
 function usableComponent(value: unknown) {
   if (!record(value)) return false;
@@ -58,6 +76,10 @@ function usableLayer(value: unknown) {
     && (value.autoLayout === undefined || usableAutoLayout(value.autoLayout))
     && (value.layoutSizing === undefined || (record(value.layoutSizing)
       && ['fixed', 'fill'].includes(String(value.layoutSizing.width)) && ['fixed', 'fill'].includes(String(value.layoutSizing.height))))
+    && (value.sizeLimits === undefined || usableSizeLimits(value.sizeLimits))
+    && (value.layoutPosition === undefined || ['flow', 'absolute'].includes(String(value.layoutPosition)))
+    && (value.constraints === undefined || usableConstraints(value.constraints))
+    && (value.constraintReference === undefined || usableConstraintReference(value.constraintReference))
     && (value.component === undefined || usableComponent(value.component))
     && (value.image === undefined || (value.type === 'image' && isUsableImage(value.image)))
     && (value.fontFamily === undefined || FONT_OPTIONS.some(font => font.value === value.fontFamily))

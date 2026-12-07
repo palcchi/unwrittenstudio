@@ -8,7 +8,9 @@ Unwritten Studio sudah mempunyai fondasi canvas, editing, Auto Layout sederhana,
 
 Bagian audit di bawah mempertahankan snapshot baseline untuk menjelaskan alasan prioritas. Implementasi berikutnya sudah menyelesaikan fondasi workflow konten: Group/Ungroup, Frame selection, Shift+A untuk membungkus selection, drag reorder/reparent dan pemilih parent, import/replace/crop gambar termasuk SVG statis sebagai image, font picker dasar dan ukuran teks menurut isi, preview prototype rekursif, serta track Motion untuk descendant bertingkat. Geometri dan keyframe disimpan dalam satu transaksi undo; operasi yang tidak dapat mempertahankan animasi ditolak dengan alasan.
 
-Status serta cara memakai fitur terbaru ada di [Workflow tombol, card, dan konten](./CONTENT_WORKFLOWS.md). Variants, Assets browser, wrap/grid/constraints, vector editing, cloud collaboration, dan export video tetap merupakan pengembangan berikutnya. Pernyataan “belum ada” pada tabel baseline tentang import gambar, grouping, font picker, ukuran teks, dan preview bertingkat telah digantikan oleh pembaruan ini.
+Status serta cara memakai fitur konten ada di [Workflow tombol, card, dan konten](./CONTENT_WORKFLOWS.md). Milestone berikutnya juga telah menambahkan min/max sizing, Fill berbatas, distribusi ruang, horizontal/vertical wrap, constraints, serta elemen absolute. Panduan dan batasnya ada di [Layout responsif](./RESPONSIVE_LAYOUT.md).
+
+Variants, Assets browser, grid, vector editing, cloud collaboration, dan export video tetap merupakan pengembangan berikutnya. Pernyataan baseline tentang fitur yang telah ditambahkan di atas telah digantikan oleh pembaruan ini.
 
 ## 1. Mengapa toolbar masih terasa berbeda
 

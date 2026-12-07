@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const vite = path.join(root, 'node_modules/vite/bin/vite.js');
-const browserChecks = ['check-web-pages.cjs', 'check-animation-workflows-web.cjs', 'check-design-workflows-web.cjs', 'check-components-web.cjs', 'check-content-workflows-web.cjs'];
+const browserChecks = ['check-web-pages.cjs', 'check-animation-workflows-web.cjs', 'check-design-workflows-web.cjs', 'check-components-web.cjs', 'check-content-workflows-web.cjs', 'check-responsive-layout-web.cjs'];
 const host = '127.0.0.1';
 const readyTimeout = 20_000;
 let server;

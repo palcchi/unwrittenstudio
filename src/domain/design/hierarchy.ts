@@ -118,7 +118,8 @@ function wrap(doc: DesignDocument, ids: string[], kind: 'group' | 'frame', auto 
   const index = siblings.slice(0, front).filter(layer => !rootIds.has(layer.id)).length;
   const name = auto ? 'Auto layout' : kind === 'group' ? 'Group' : 'Frame';
   const created: DesignLayer = { ...createLayer(kind, 1, parentId), id: createId('layer'), name: `${name} ${doc.layers.filter(layer => layer.type === kind).length + 1}`,
-    pageId: pageOf(doc, roots[0]), x, y, width, height, fill: 'transparent', clip: false };
+    pageId: pageOf(doc, roots[0]), x, y, width, height, fill: 'transparent', clip: false,
+    ...(getAutoLayout(byId(doc, parentId)) && roots.every(layer => layer.layoutPosition === 'absolute') ? { layoutPosition: 'absolute' as const } : {}) };
   let ordered = roots;
   if (auto) {
     const direction = roots.length === 1 || width >= height ? 'horizontal' : 'vertical';
@@ -127,7 +128,7 @@ function wrap(doc: DesignDocument, ids: string[], kind: 'group' | 'frame', auto 
   }
   const treeDoc = { ...doc, layers: insertTrees(doc, ordered.map(layer => layer.id), parentId, index, [created]) };
   return success(preserveTextScale(doc, { ...treeDoc, layers: treeDoc.layers.map(layer => rootIds.has(layer.id)
-    ? { ...layer, parentId: created.id, x: layer.x - x, y: layer.y - y, layoutSizing: undefined }
+    ? { ...layer, parentId: created.id, x: layer.x - x, y: layer.y - y, layoutSizing: undefined, layoutPosition: undefined }
     : layer) }, auto ? created.id : undefined), [created.id]);
 }
 export const groupSelection = (doc: DesignDocument, ids: string[]) => wrap(doc, ids, 'group');
@@ -164,7 +165,8 @@ export function moveSelection(doc: DesignDocument, ids: string[], parentId: stri
     if (root.parentId === parentId) continue;
     const geometry = geometryFromMatrix(root, compose(parentInverse, worldMatrix(doc, root)));
     if (!geometry) return fail(doc, ids, 'These transformed containers would distort the layer. Use containers with matching rotation and scale.');
-    patches.set(root.id, { ...geometry, parentId, pageId: page, layoutSizing: undefined });
+    patches.set(root.id, { ...geometry, parentId, pageId: page, layoutSizing: undefined,
+      ...(root.parentId !== parentId ? { layoutPosition: undefined } : {}) });
   }
   const rootIds = roots.map(layer => layer.id), picked = new Set(rootIds);
   const destinationCount = doc.layers.filter(layer => layer.parentId === parentId && !picked.has(layer.id)).length;
@@ -197,6 +199,7 @@ export function ungroupSelection(doc: DesignDocument, ids: string[]): HierarchyR
       const geometry = geometryFromMatrix(child, compose(parentInverse, worldMatrix(doc, child)));
       if (!geometry) return fail(doc, ids, 'This transformed group would distort its children. Restore matching rotation and scale before ungrouping.');
       patches.set(child.id, { ...geometry, parentId: group.parentId, pageId: pageOf(doc, group), layoutSizing: undefined,
+        layoutPosition: group.layoutPosition === 'absolute' && getAutoLayout(parent) ? 'absolute' : undefined,
         visible: group.visible && child.visible, opacity: group.opacity * child.opacity,
         prototypeTargetId: child.prototypeTargetId ?? group.prototypeTargetId });
       selectedIds.push(child.id);
