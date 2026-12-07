@@ -6,6 +6,7 @@ import { pageLayers, sourceFrame } from '../../domain/design/pages';
 import { layerTextRuns } from '../../domain/design/text';
 import type { Composition } from '../../domain/motion/composition';
 import type { CanvasView } from '../editor/session';
+import { EditorToolbar, ToolbarButton, ToolbarDivider, WorkspaceModeSwitch } from '../editor/EditorToolbar';
 
 type Props = {
   doc: DesignDocument;
@@ -21,6 +22,7 @@ type Props = {
   onViewChange: (view: CanvasView) => void;
   onFrameSelect: (frameId: string, sourceLayerId?: string) => void;
   onLayerSelect: (motionLayerId: string | null) => void;
+  onDesign: () => void;
   onTogglePlayback: () => void;
 };
 
@@ -209,13 +211,18 @@ export function MotionCanvas(props: Props) {
           {frame.name}{active ? ' · Motion' : ''}
         </button>;
       })}
-      <div onPointerDown={e => e.stopPropagation()} style={{ position: 'absolute', left: 12, bottom: 12, display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid #E5E5E5', padding: 2 }}>
-        <button type="button" aria-label="Pan canvas" aria-pressed={hand} title="Pan canvas (H or Space + drag)" onClick={() => setHand(!hand)} style={{ ...controlStyle, color: hand ? blue : '#333', background: hand ? '#E5F4FF' : 'transparent' }}>Hand</button>
-        <button type="button" aria-label="Fit all frames" title="Fit all frames (Shift+1)" onClick={() => fit(false)} style={controlStyle}>Fit page</button>
-        <button type="button" aria-label="Fit active frame" title="Fit active frame (Shift+2)" onClick={() => fit(true)} style={controlStyle}>Fit frame</button>
-        <button type="button" aria-label="Zoom preview out" onClick={() => zoomBy(1 / 1.2)} style={controlStyle}>−</button>
-        <span aria-label="Canvas zoom" style={{ font: '11px Inter, sans-serif', minWidth: 40, textAlign: 'center' }}>{Math.round(view.zoom * 100)}%</span>
-        <button type="button" aria-label="Zoom preview in" onClick={() => zoomBy(1.2)} style={controlStyle}>+</button>
+      <div onPointerDown={e => e.stopPropagation()} style={{ position: 'absolute', left: '50%', bottom: 12, transform: 'translateX(-50%)', width: 'max-content', maxWidth: 'calc(100% - 24px)' }}>
+        <EditorToolbar label="Motion tools">
+          <WorkspaceModeSwitch mode="Motion" onSwitch={props.onDesign} />
+          <ToolbarDivider />
+          <ToolbarButton label="Select" icon="move" title="Select (V)" selected={!hand} onClick={() => setHand(false)} />
+          <ToolbarButton label="Pan canvas" icon="hand" title="Pan canvas (H or Space + drag)" selected={hand} onClick={() => setHand(true)} />
+          <ToolbarButton label="Fit all frames" icon="fitPage" title="Fit all frames (Shift+1)" onClick={() => fit(false)} />
+          <ToolbarButton label="Fit active frame" icon="fitFrame" title="Fit active frame (Shift+2)" onClick={() => fit(true)} />
+          <ToolbarDivider />
+          <ToolbarButton label="Zoom preview out" icon="minus" title={`Zoom out · ${Math.round(view.zoom * 100)}%`} onClick={() => zoomBy(1 / 1.2)} />
+          <ToolbarButton label="Zoom preview in" icon="plus" title={`Zoom in · ${Math.round(view.zoom * 100)}%`} onClick={() => zoomBy(1.2)} />
+        </EditorToolbar>
       </div>
     </div>
   );

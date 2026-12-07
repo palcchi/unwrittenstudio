@@ -1,7 +1,6 @@
 import { StyleSheet, View } from "react-native";
-import { EditorButton } from "../editor/EditorControls";
+import { EditorToolbar, ToolbarButton, ToolbarDivider, WorkspaceModeSwitch } from "../editor/EditorToolbar";
 import { MenuButton } from "../editor/MenuButton";
-import { tokens as t } from "../../theme/tokens";
 import type { IconName } from "../../theme/icons";
 import { FRAME_PRESETS, type LayerKind } from "../../domain/design/document";
 
@@ -30,7 +29,8 @@ export function DesignToolbar({
   canFitSelection,
   zoomIn,
   zoomOut,
-  showLabels,
+  onSwitch,
+  switchDisabled,
   preset,
 }: {
   tool: Tool;
@@ -43,7 +43,8 @@ export function DesignToolbar({
   canFitSelection: boolean;
   zoomIn: () => void;
   zoomOut: () => void;
-  showLabels: boolean;
+  onSwitch: () => void;
+  switchDisabled?: boolean;
   preset?: (width: number, height: number) => void;
 }) {
   function group(label: string, tools: Tool[], remembered: Tool) {
@@ -53,12 +54,12 @@ export function DesignToolbar({
     )!;
     return (
       <View style={s.group}>
-        <EditorButton
+        <ToolbarButton
           label={choice.label}
           icon={choice.icon}
-          iconOnly
+          title={`${choice.label} (${choice.shortcut})`}
           selected={active}
-          onPress={() => pick(choice.tool)}
+          onClick={() => pick(choice.tool)}
         />
         <MenuButton
           label={label}
@@ -81,72 +82,57 @@ export function DesignToolbar({
     );
   }
   return (
-    <View
-      accessibilityRole="toolbar"
-      accessibilityLabel="Design tools"
-      style={s.dock}
-    >
+    <EditorToolbar label="Design tools">
+      <WorkspaceModeSwitch mode="Design" onSwitch={onSwitch} switchDisabled={switchDisabled} />
+      <ToolbarDivider />
       {group("Selection tools", ["move", "hand"], rememberedMove)}
       <View style={s.group}>
-        <EditorButton
+        <ToolbarButton
           label="Frame"
           icon="frame"
-          iconOnly={!showLabels}
+          title="Frame (F)"
           selected={tool === "frame"}
-          onPress={() => pick("frame")}
+          onClick={() => pick("frame")}
         />
         {preset && <MenuButton label="Frame presets" compact icon="chevD" above
           items={FRAME_PRESETS.map(frame => ({ label: frame.label, icon: 'frame', action: () => preset(frame.width, frame.height) }))} />}
       </View>
       {group("Shape tools", ["rectangle", "ellipse", "line"], rememberedShape)}
-      <EditorButton
+      <ToolbarButton
         label="Add Text"
         icon="text"
-        iconOnly={!showLabels}
+        title="Add Text (T)"
         selected={tool === "text"}
-        onPress={() => pick("text")}
+        onClick={() => pick("text")}
       />
-      <View style={s.divider} />
+      <ToolbarDivider />
       <MenuButton
-        label={`${percent}%`}
+        label={`Zoom (${percent}%)`}
+        icon="zoom"
+        iconOnly
         above
         items={[
-          { label: "Zoom in", shortcut: "+", action: zoomIn },
-          { label: "Zoom out", shortcut: "−", action: zoomOut },
+          { label: "Zoom in", icon: "plus", shortcut: "+", action: zoomIn, group: `Canvas zoom · ${percent}%` },
+          { label: "Zoom out", icon: "minus", shortcut: "−", action: zoomOut },
           {
             label: "Fit page",
+            icon: "fitPage",
             shortcut: "Shift+1",
             action: fit,
             separator: true,
           },
           {
             label: "Fit selection",
+            icon: "fitFrame",
             shortcut: "Shift+2",
             action: fitSelection,
             disabled: !canFitSelection,
           },
         ]}
       />
-    </View>
+    </EditorToolbar>
   );
 }
 const s = StyleSheet.create({
-  dock: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 4,
-    borderRadius: 4,
-    backgroundColor: t.color.panel,
-    borderWidth: 1,
-    borderColor: t.color.divider,
-  },
   group: { flexDirection: "row", alignItems: "center" },
-  divider: {
-    width: 1,
-    height: 22,
-    backgroundColor: "#E4E4E4",
-    marginHorizontal: 4,
-  },
 });

@@ -4,7 +4,9 @@ A page is the shared workspace. Frames keep their page positions in both Design 
 
 ## Workspace and navigation
 
-The flat header contains project navigation, menus, Design/Motion tabs, undo/redo, and export. The Design sidebar contains pages and layers; drawing tools and frame presets live in the bottom toolbar. Sidebars meet the canvas directly. New pages have a plain white background; existing page colors and artwork fills are retained.
+The flat header contains project navigation, menus, undo/redo, and export. The centered bottom toolbar uses icons throughout. Its pen icon opens Design, and its timeline/keyframe icon opens Motion; blue highlighting and a small underline mark the active workspace. Hover a control to see its name, and use Tab/Enter/Space to operate it with the keyboard. The workspace tabs also support arrow-key focus navigation.
+
+The Design sidebar contains pages and layers; drawing tools and frame presets live in the bottom toolbar. The magnifier opens zoom and fit actions and shows the current percentage in its tooltip and menu. Motion's dock provides Select, Pan, Fit all frames, Fit active frame, and zoom icons; the zoom buttons show the current percentage in their tooltips. Sidebars meet the canvas directly. New pages have a plain white background; existing page colors and artwork fills are retained.
 
 Panning moves the page within the viewport without changing layer geometry. Wheel pan, Space-drag, pointer-centered zoom, Fit page, and Fit selection keep surrounding frames accessible. Motion shows neighboring frames in their Design state while the active frame supplies the composition, playhead, inspector, and timeline. Opening an unanimated frame creates its composition once.
 

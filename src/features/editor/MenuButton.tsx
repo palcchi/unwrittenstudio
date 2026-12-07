@@ -5,14 +5,14 @@ import { tokens as t } from "../../theme/tokens";
 import { EditorButton } from "./EditorControls";
 import type { MenuProps } from "./Menu.types";
 
-export function MenuButton({ label, items, icon, compact, selected, touch }: MenuProps) {
+export function MenuButton({ label, items, icon, compact, iconOnly, selected, touch }: MenuProps) {
   const [open, setOpen] = useState(false);
   const { height } = useWindowDimensions();
   const close = () => setOpen(false);
 
   return (
     <>
-      <EditorButton label={label} icon={icon} iconOnly={compact} selected={selected} touch={touch} onPress={() => setOpen(true)} />
+      <EditorButton label={label} icon={icon} iconOnly={compact || iconOnly} selected={selected} touch={touch} onPress={() => setOpen(true)} />
       <Modal visible={open} transparent onRequestClose={close}>
         <View style={s.overlay}>
           <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Dismiss menu" onPress={close} />

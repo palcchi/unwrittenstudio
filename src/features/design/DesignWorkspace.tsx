@@ -407,8 +407,8 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
         </View>}
       </Modal>
       {exporting && frame && <ExportDialog name={frame.name} width={frame.width} height={frame.height} frame={() => designFrameToSvg(doc, frame.id)!} close={() => setExporting(false)} />}
-      <EditorHeader project={projectName} mode="Design" status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
-        menus={menuItems} onSwitch={openMotion} switchDisabled={!frame} actions={[
+      <EditorHeader project={projectName} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+        menus={menuItems} actions={[
           ...(narrow ? [
             { icon: 'layers' as const, label: 'Layers', active: showLayers, press: () => { setShowInspector(false); setShowLayers(!showLayers); } },
             { icon: 'inspector' as const, label: 'Inspector', active: showInspector, press: () => { setShowLayers(false); setShowInspector(!showInspector); } },
@@ -526,7 +526,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
         } />
         <View style={s.dockWrap}>
           <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} preset={addFramePreset} percent={pct} fit={fitToScreen}
-            showLabels={!narrow && winW - sidebarWidth - 280 >= 420} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length}
+            onSwitch={openMotion} switchDisabled={!frame} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length}
             zoomIn={() => setZoomClamped(zoom * 1.25)} zoomOut={() => setZoomClamped(zoom / 1.25)} />
         </View>
       </View>
@@ -668,7 +668,7 @@ const s = StyleSheet.create({
   frameSize: { fontSize: 11, color: t.color.textSecondary },
   artWrap: { alignItems: 'center', justifyContent: 'center' },
   stageNote: { fontSize: 11, color: t.color.textMuted, marginTop: 12 },
-  dockWrap: { alignItems: 'center', paddingVertical: 6, borderTopWidth: 1, borderTopColor: t.color.dividerSoft, backgroundColor: '#FFFFFF' },
+  dockWrap: { alignItems: 'center', paddingVertical: 6, paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: t.color.dividerSoft, backgroundColor: '#FFFFFF' },
   dock: { flexDirection: 'row', backgroundColor: '#EBEBEB', borderWidth: 1, borderColor: t.color.divider, borderRadius: 16, padding: 5, gap: 4, justifyContent: 'center', maxWidth: '100%', boxShadow: '0 2px 6px rgba(0,0,0,0.06)' },
   tool: { width: 62, flexShrink: 1, minWidth: 36, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 11, gap: 4 },
   toolOn: { backgroundColor: t.color.accentSoft, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' },

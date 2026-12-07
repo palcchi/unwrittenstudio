@@ -8,6 +8,7 @@ export function MenuButton({
   items,
   icon,
   compact,
+  iconOnly,
   selected,
   above,
   touch,
@@ -88,9 +89,9 @@ export function MenuButton({
           alignItems: "center",
           justifyContent: "center",
           gap: 5,
-          height: touch ? 44 : 34,
-          minWidth: touch ? 44 : compact ? 22 : undefined,
-          padding: compact ? "0 3px" : "0 9px",
+          height: touch ? 44 : iconOnly ? 32 : 34,
+          minWidth: touch ? 44 : iconOnly ? 32 : compact ? 22 : undefined,
+          padding: iconOnly ? 0 : compact ? "0 3px" : "0 9px",
           border: 0,
           borderRadius: 6,
           background: position || selected ? "#E5F4FF" : "transparent",
@@ -99,8 +100,8 @@ export function MenuButton({
           font: "12px Inter, sans-serif",
         }}
       >
-        {icon && <Icon name={icon} size={compact && !touch ? 12 : 17} />}
-        {!compact && label}
+        {icon && <Icon name={icon} size={iconOnly ? 18 : compact && !touch ? 12 : 17} />}
+        {!compact && !iconOnly && label}
       </button>
       {position &&
         createPortal(
