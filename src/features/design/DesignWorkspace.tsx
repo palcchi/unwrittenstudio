@@ -1,6 +1,6 @@
 import { ExportDialog } from '../export/ExportDialog';
 import { EditorHeader } from '../editor/EditorHeader';
-import { CanvasGrid } from '../editor/CanvasGrid';
+import { readPageSession, writePageSession } from '../editor/session';
 import { DesignCanvas } from './DesignCanvas';
 import { EditorButton, SegmentedControl, PropertyField, InspectorSection, editorStyles as ui } from '../editor/EditorControls';
 import { ColorSwatch } from '../editor/ColorSwatch';
@@ -83,16 +83,19 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   const narrow = winW < 900;
   const initialRoot = doc.layers.find(l => l.id === initialFrame);
   const firstPage = doc.pages.find(p => p.id === initialPage) ?? doc.pages.find(p => p.id === initialRoot?.pageId) ?? doc.pages[0];
+  const initialSession = readPageSession(doc.id, firstPage.id);
   const [activePageId, setActivePageId] = useState(firstPage.id);
   const page = doc.pages.find(p => p.id === activePageId) ?? doc.pages[0];
   const visibleLayers = pageLayers(doc, page.id);
-  const firstFrame = visibleLayers.find(f => f.id === initialFrame && f.type === 'frame') ?? visibleLayers.find(f => f.type === 'frame');
-  const initialSelection = visibleLayers.find(l => l.id === initialFrame)?.id;
-  const [selectedId, setSelectedId] = useState<string | null>(initialSelection ?? null);
-  const [selectedIds, setSelectedIds] = useState<string[]>(initialSelection ? [initialSelection] : []);
+  const firstFrame = visibleLayers.find(f => f.id === (initialFrame ?? initialSession.activeFrameId) && f.type === 'frame') ?? visibleLayers.find(f => f.type === 'frame');
+  const initialSelection = initialSession.selectedIds?.filter(id => visibleLayers.some(l => l.id === id))
+    ?? (initialFrame && visibleLayers.some(l => l.id === initialFrame) ? [initialFrame] : []);
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelection.at(-1) ?? null);
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialSelection);
   const [activeFrameId, setActiveFrameId] = useState<string>(firstFrame?.id ?? '');
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(initialSession.view?.zoom ?? 1);
+  const [pan, setPan] = useState(initialSession.view?.pan ?? { x: 0, y: 0 });
+  const initialFit = useRef(!initialSession.view).current;
   const [tab, setTab] = useState<InspectorTab>('design');
   const [tool, setTool] = useState<'move' | LayerKind | 'hand'>('move');
   const [rememberedShape, setRememberedShape] = useState<'rectangle' | 'ellipse' | 'line'>('rectangle');
@@ -101,7 +104,6 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   const previewFrame = doc.layers.find(l => l.id === presenting && l.type === 'frame');
   const previewScale = previewFrame ? Math.min((winW - 24) / previewFrame.width, Math.max(80, winH - 120) / previewFrame.height, 1) : 1;
   const [fitPageRequest, setFitPageRequest] = useState(0);
-  const views = useRef(new Map<string, { zoom: number; pan: { x: number; y: number } }>());
   const [fitSelectionRequest, setFitSelectionRequest] = useState(0);
   const [hasClipboard, setHasClipboard] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -117,6 +119,14 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   const children = frame ? doc.layers.filter((l) => l.parentId === frame.id) : [];
   const shownChildren = layerQuery.trim() ? children.filter((l) => l.name.toLowerCase().includes(layerQuery.trim().toLowerCase())) : children;
   const selected = visibleLayers.find((l) => l.id === selectedId) ?? null;
+  useEffect(() => {
+    writePageSession(doc.id, page.id, { view: { zoom, pan }, selectedIds, activeFrameId });
+  }, [doc.id, page.id, zoom, pan, selectedIds, activeFrameId]);
+  const openMotion = () => {
+    if (!frame) return;
+    writePageSession(doc.id, page.id, { view: { zoom, pan }, selectedIds, activeFrameId: frame.id });
+    onMotion(frame.id);
+  };
   const docRef = useRef(doc);
   useEffect(() => { docRef.current = doc; });
   const applyDocument = (next: DesignDocument) => {
@@ -160,9 +170,11 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
   };
   const openPage = (id: string) => {
     if (id === page.id) return;
-    views.current.set(page.id, { zoom, pan });
-    setActivePageId(id); selectIds([]); setActiveFrameId(''); onPageChange?.(id);
-    const view = views.current.get(id);
+    writePageSession(doc.id, page.id, { view: { zoom, pan }, selectedIds, activeFrameId });
+    const session = readPageSession(doc.id, id);
+    const ids = (session.selectedIds ?? []).filter(layerId => pageLayers(doc, id).some(l => l.id === layerId));
+    setActivePageId(id); setSelectedIds(ids); setSelectedId(ids.at(-1) ?? null); setActiveFrameId(session.activeFrameId ?? ''); onPageChange?.(id);
+    const view = session.view;
     if (view) { setZoom(view.zoom); setPan(view.pan); }
     else setFitPageRequest(n => n + 1);
   };
@@ -380,7 +392,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
       </Modal>
       {exporting && frame && <ExportDialog name={frame.name} width={frame.width} height={frame.height} frame={() => designFrameToSvg(doc, frame.id)!} close={() => setExporting(false)} />}
       <EditorHeader project={projectName} mode="Design" status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
-        menus={menuItems} onSwitch={() => frame && onMotion(frame.id)} switchDisabled={!frame} actions={[
+        menus={menuItems} onSwitch={openMotion} switchDisabled={!frame} actions={[
           ...(narrow ? [
             { icon: 'layers' as const, label: 'Layers', active: showLayers, press: () => { setShowInspector(false); setShowLayers(!showLayers); } },
             { icon: 'inspector' as const, label: 'Inspector', active: showInspector, press: () => { setShowLayers(false); setShowInspector(!showInspector); } },
@@ -389,13 +401,13 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
           ...(!narrow ? [{ icon: 'play' as const, label: 'Preview prototype', press: () => setPresenting(frame?.id ?? null), disabled: !frame }] : []),
           { icon: 'export', label: 'Export frame', press: () => setExporting(true), disabled: !frame }
         ]} />
-      <View style={[s.body, narrow && { padding: 8, gap: 0 }]}>
+      <View style={s.body}>
 
       {narrow && (showLayers || showInspector) && <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={() => { setShowLayers(false); setShowInspector(false); }} style={s.scrim} />}
       {leftVisible && <DesignSidebar doc={doc} pageId={page.id} openPage={openPage} addPage={addPage} renamePage={renamePage} frame={frame} selectedIds={selectedIds} narrow={narrow}
         width={sidebarWidth} resize={setSidebarWidth} maxHeight={winH * 0.72} select={selectLayer}
         openFrame={id => { setActiveFrameId(id); selectLayer(id); }} update={update} back={onBack}
-        motion={() => frame && onMotion(frame.id)} close={() => setShowLayers(false)} pick={pick} tool={tool} preset={addFramePreset}
+        motion={openMotion} close={() => setShowLayers(false)} pick={pick} tool={tool} preset={addFramePreset}
         fallback={
       (
         <View style={[ui.panel, s.left, narrow && s.overlayLeft, narrow && { maxHeight: winH * 0.72 }]}>
@@ -455,8 +467,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
       )
         } />}
       <View style={[s.center, { backgroundColor: page.background }]}>
-        <CanvasGrid />
-        <DesignCanvas doc={doc} pageId={page.id} fitPageRequest={fitPageRequest} frame={frame} selectedIds={selectedIds} scale={renderScale} zoom={zoom} pan={pan} tool={tool}
+        <DesignCanvas doc={doc} pageId={page.id} initialFit={initialFit} fitPageRequest={fitPageRequest} frame={frame} selectedIds={selectedIds} scale={renderScale} zoom={zoom} pan={pan} tool={tool}
           fitSelectionRequest={fitSelectionRequest} select={selectIds} change={applyDocument} begin={beginTransient} end={endTransient}
           setView={(nextZoom, nextPan) => { setZoom(nextZoom); setPan(nextPan); }}
           create={(kind, bounds, parentId) => {
@@ -498,16 +509,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
         </ScrollView>
         } />
         <View style={s.dockWrap}>
-          {Platform.OS === 'web' && selected && selected.type !== 'frame' && tool === 'move' && (
-            <View pointerEvents="box-none" style={s.selectionDockWrap}>
-              <View accessibilityRole="toolbar" accessibilityLabel="Selection actions" style={s.selectionDock}>
-                <Text numberOfLines={1} style={s.selectionName}>{selectedIds.length === 1 ? selected.name : `${selectedIds.length} layers`}</Text>
-                <EditorButton label="Fit selected layers" icon="layout" iconOnly pill onPress={() => setFitSelectionRequest(n => n + 1)} />
-                <EditorButton label="Duplicate selection" icon="duplicate" iconOnly pill onPress={duplicate} />
-              </View>
-            </View>
-          )}
-          <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} percent={pct} fit={fitToScreen}
+          <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} preset={addFramePreset} percent={pct} fit={fitToScreen}
             showLabels={!narrow && winW - sidebarWidth - 280 >= 420} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length}
             zoomIn={() => setZoomClamped(zoom * 1.25)} zoomOut={() => setZoomClamped(zoom / 1.25)} />
         </View>
@@ -515,7 +517,7 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
       {rightVisible && (
         <View style={[ui.panel, ui.floatingPanel, s.right, narrow && s.overlayRight, narrow && { maxHeight: winH * 0.72 }]}>
           <View style={ui.panelHeader}>
-            <View style={ui.row}><View style={{ flex: 1 }}><SegmentedControl label="Inspector tabs" value={tab} onChange={setTab}
+            <View style={ui.row}><View style={{ flex: 1 }}><SegmentedControl label="Inspector tabs" value={tab} onChange={setTab} variant="tabs"
               options={[{ value: 'design', label: 'Design' }, { value: 'prototype', label: 'Prototype' }]} /></View>
               {narrow && <EditorButton label="Close inspector" icon="x" iconOnly onPress={() => setShowInspector(false)} />}
             </View>
@@ -541,7 +543,6 @@ export function DesignWorkspace({ doc, projectName, onChange, onBack, onMotion, 
                 <PropertyField label="Canvas color hex" value={page.background} onFocus={beginTransient} onBlur={endTransient} onChange={updateBackground}
                   leading={<ColorSwatch value={page.background} label="Choose canvas color" begin={beginTransient} end={endTransient} change={updateBackground} />} />
               </InspectorSection>
-              <InspectorSection title="Export"><EditorButton label="Export current frame" icon="export" disabled={!frame} onPress={() => setExporting(true)} /></InspectorSection>
             </View>
           )}
         </View>
@@ -562,14 +563,14 @@ const s = StyleSheet.create({
   menuRow: { height: 32, backgroundColor: t.color.sidebar, borderBottomWidth: 1, borderColor: t.color.divider, flexDirection: 'row', alignItems: 'center', gap: 64, paddingHorizontal: 16 },
   menuItem: { fontSize: 12, color: t.color.text },
   menuRight: { fontSize: 12, color: t.color.textSecondary },
-  body: { flex: 1, flexDirection: 'row', minHeight: 0, padding: 12, gap: 12 },
+  body: { flex: 1, flexDirection: 'row', minHeight: 0, padding: 0, gap: 0 },
   headBtn: { height: 32, borderWidth: 1, borderColor: t.color.divider, borderRadius: 4, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: t.color.panel, minWidth: 88, alignItems: 'center' },
   headBtnText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
   iconBtn: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   iconGlyph: { fontSize: 15, color: t.color.text },
   exportHead: { height: 32, backgroundColor: '#262626', borderRadius: 4, paddingHorizontal: 16, justifyContent: 'center', minWidth: 132, alignItems: 'center' },
   exportHeadText: { color: '#FFF', fontSize: 12, fontWeight: '500' },
-  left: { width: 240, padding: 12, boxShadow: t.shadow.panel },
+  left: { width: 240, padding: 12 },
   brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brandHit: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   mark: { width: 22, height: 22, borderRadius: 4, backgroundColor: t.color.brand },
@@ -599,8 +600,8 @@ const s = StyleSheet.create({
   layerPrimary: { backgroundColor: t.color.accentSoft, borderColor: t.color.divider },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 7, paddingHorizontal: 10, height: 34, marginTop: 12, backgroundColor: t.color.field },
   searchInput: { flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
-  overlayLeft: { position: 'absolute', left: 8, right: 8, bottom: 8, width: 'auto', zIndex: 25, elevation: 8, borderRadius: 16 },
-  overlayRight: { position: 'absolute', left: 8, right: 8, bottom: 8, width: 'auto', zIndex: 25, elevation: 8, borderRadius: 16 },
+  overlayLeft: { position: 'absolute', left: 0, right: 0, bottom: 0, width: 'auto', zIndex: 25, elevation: 8, borderRadius: 0 },
+  overlayRight: { position: 'absolute', left: 0, right: 0, bottom: 0, width: 'auto', zIndex: 25, elevation: 8, borderRadius: 0 },
   contextBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 12, padding: 4, marginTop: 16, gap: 2 },
   contextLabel: { fontSize: 11, fontWeight: '500', color: t.color.textSecondary, maxWidth: 100, paddingHorizontal: 10 },
   contextBtn: { flex: 1, minWidth: 100, height: 32, borderWidth: 1, borderColor: t.color.divider, backgroundColor: t.color.panel, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
@@ -626,7 +627,7 @@ const s = StyleSheet.create({
   leftFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderColor: t.color.divider, paddingTop: 10, marginTop: 8 },
   footZoom: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   footZoomText: { fontSize: 11, color: t.color.textSecondary },
-  center: { flex: 1, minWidth: 0, borderRadius: t.layout.radiusCard },
+  center: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', borderRadius: 0 },
   topbar: { display: 'none' },
   crumb: { fontSize: 12, fontWeight: '600', color: t.color.text },
   crumbDim: { fontWeight: '400', color: t.color.textSecondary },
@@ -644,17 +645,13 @@ const s = StyleSheet.create({
   frameSize: { fontSize: 11, color: t.color.textSecondary },
   artWrap: { alignItems: 'center', justifyContent: 'center' },
   stageNote: { fontSize: 11, color: t.color.textMuted, marginTop: 12 },
-  dockWrap: { alignItems: 'center', paddingTop: 8, paddingBottom: 8 },
-  selectionDockWrap: { position: 'absolute', left: 0, right: 0, bottom: '100%', alignItems: 'center' },
-  selectionDock: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 5, paddingVertical: 3,
-    borderRadius: 999, backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, boxShadow: t.shadow.panel },
-  selectionName: { fontSize: 12, fontWeight: '500', color: t.color.text, maxWidth: 136, marginLeft: 8, marginRight: 4 },
+  dockWrap: { alignItems: 'center', paddingVertical: 6, borderTopWidth: 1, borderTopColor: t.color.dividerSoft, backgroundColor: '#FFFFFF' },
   dock: { flexDirection: 'row', backgroundColor: '#EBEBEB', borderWidth: 1, borderColor: t.color.divider, borderRadius: 16, padding: 5, gap: 4, justifyContent: 'center', maxWidth: '100%', boxShadow: '0 2px 6px rgba(0,0,0,0.06)' },
   tool: { width: 62, flexShrink: 1, minWidth: 36, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 11, gap: 4 },
   toolOn: { backgroundColor: t.color.accentSoft, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' },
   toolLabel: { fontSize: 10, color: t.color.textSecondary },
   toolLabelOn: { color: t.color.text, fontWeight: '500' },
-  right: { width: 280 },
+  right: { width: 280, borderWidth: 0, borderLeftWidth: 1 },
   shareRow: { display: 'none' },
   avatar: { width: 24, height: 24, borderRadius: 4, backgroundColor: t.color.selected, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: t.color.text, fontWeight: '600', fontSize: 11 },

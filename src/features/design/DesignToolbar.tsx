@@ -3,7 +3,7 @@ import { EditorButton } from "../editor/EditorControls";
 import { MenuButton } from "../editor/MenuButton";
 import { tokens as t } from "../../theme/tokens";
 import type { IconName } from "../../theme/icons";
-import type { LayerKind } from "../../domain/design/document";
+import { FRAME_PRESETS, type LayerKind } from "../../domain/design/document";
 
 type Tool = "move" | LayerKind | "hand";
 const choices: {
@@ -31,6 +31,7 @@ export function DesignToolbar({
   zoomIn,
   zoomOut,
   showLabels,
+  preset,
 }: {
   tool: Tool;
   rememberedShape: Tool;
@@ -43,6 +44,7 @@ export function DesignToolbar({
   zoomIn: () => void;
   zoomOut: () => void;
   showLabels: boolean;
+  preset?: (width: number, height: number) => void;
 }) {
   function group(label: string, tools: Tool[], remembered: Tool) {
     const active = tools.includes(tool);
@@ -55,7 +57,6 @@ export function DesignToolbar({
           label={choice.label}
           icon={choice.icon}
           iconOnly
-          pill
           selected={active}
           onPress={() => pick(choice.tool)}
         />
@@ -86,20 +87,22 @@ export function DesignToolbar({
       style={s.dock}
     >
       {group("Selection tools", ["move", "hand"], rememberedMove)}
-      <EditorButton
-        label="Frame"
-        icon="frame"
-        iconOnly={!showLabels}
-        pill
-        selected={tool === "frame"}
-        onPress={() => pick("frame")}
-      />
+      <View style={s.group}>
+        <EditorButton
+          label="Frame"
+          icon="frame"
+          iconOnly={!showLabels}
+          selected={tool === "frame"}
+          onPress={() => pick("frame")}
+        />
+        {preset && <MenuButton label="Frame presets" compact icon="chevD" above
+          items={FRAME_PRESETS.map(frame => ({ label: frame.label, icon: 'frame', action: () => preset(frame.width, frame.height) }))} />}
+      </View>
       {group("Shape tools", ["rectangle", "ellipse", "line"], rememberedShape)}
       <EditorButton
         label="Add Text"
         icon="text"
         iconOnly={!showLabels}
-        pill
         selected={tool === "text"}
         onPress={() => pick("text")}
       />
@@ -131,20 +134,19 @@ const s = StyleSheet.create({
   dock: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: "#ECECEE",
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    borderRadius: 4,
+    backgroundColor: t.color.panel,
     borderWidth: 1,
     borderColor: t.color.divider,
-    boxShadow: t.shadow.dock,
   },
-  group: { flexDirection: "row", alignItems: "center", borderRadius: 999, backgroundColor: "#F7F7F8" },
+  group: { flexDirection: "row", alignItems: "center" },
   divider: {
     width: 1,
     height: 22,
     backgroundColor: "#E4E4E4",
-    marginHorizontal: 5,
+    marginHorizontal: 4,
   },
 });

@@ -30,6 +30,7 @@ export function MotionPage() {
       key={project.id}
       durable={durable}
       initialFrame={frame}
+      initialPage={search.get('page') || undefined}
       project={project}
       onFrameChange={next => setSearch(frameParams(next), { replace: true })}
       onChange={next => setProjects(previous => previous.map(p => p.id === id ? next : p))}

@@ -70,7 +70,6 @@ export function createComposition(doc: DesignDocument, frameId: string, frameRat
       return {
         id: createId('mlayer'), sourceLayerId: l.id, name: l.name, visible: l.visible,
         locked: false, orphaned: false, is3D: false, properties, parentId: null, anchorX: 0, anchorY: 0,
-        ...(demo && l.name === 'Caption' ? { textOverride: 'Animated layers remain independently editable.' } : {}),
       };
     });
   return { id: createId('comp'), name: frame.name, sourceFrameId: frameId, width: frame.width, height: frame.height, frameRate, duration, background: frame.fill, layers, camera: defaultCamera(), lights: [{ id: createId('light'), name: 'Ambient 1', kind: 'ambient', x: 0, y: 0, z: 0, intensity: 1, color: '#FFFFFF' }], classic3D: false, schemaVersion: 2 };

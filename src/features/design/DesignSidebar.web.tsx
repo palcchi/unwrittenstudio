@@ -1,28 +1,10 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { Icon, type IconName } from "../../theme/icons";
-import {
-  FRAME_PRESETS,
-  type DesignLayer,
-  type LayerKind,
-} from "../../domain/design/document";
+import type { DesignLayer } from "../../domain/design/document";
 import { pageLayers } from "../../domain/design/pages";
 import { tokens as t } from "../../theme/tokens";
 import type { SidebarProps } from "./DesignSidebar.types";
 
-const tools: {
-  kind: "move" | LayerKind | "hand";
-  label: string;
-  icon: IconName;
-  key: string;
-}[] = [
-  { kind: "move", label: "Move", icon: "move", key: "V" },
-  { kind: "hand", label: "Hand", icon: "hand", key: "H" },
-  { kind: "frame", label: "Frame", icon: "frame", key: "F" },
-  { kind: "rectangle", label: "Rectangle", icon: "rect", key: "R" },
-  { kind: "ellipse", label: "Ellipse", icon: "ellipse", key: "O" },
-  { kind: "line", label: "Line", icon: "line", key: "L" },
-  { kind: "text", label: "Text", icon: "text", key: "T" },
-];
 const iconFor = (l: DesignLayer): IconName =>
   l.type === "frame"
     ? "frame"
@@ -36,7 +18,6 @@ const iconFor = (l: DesignLayer): IconName =>
             ? "line"
             : "rect";
 export function DesignSidebar(props: SidebarProps) {
-  const [tab, setTab] = useState<"file" | "tools">("file");
   const [search, setSearch] = useState("");
   const [find, setFind] = useState(false);
   const [collapsed, setCollapsed] = useState(new Set<string>());
@@ -132,57 +113,39 @@ export function DesignSidebar(props: SidebarProps) {
         position: props.narrow ? "absolute" : "relative",
         ...(props.narrow
           ? {
-              bottom: 8,
-              left: 8,
-              right: 8,
+              bottom: 0,
+              left: 0,
+              right: 0,
               maxHeight: props.maxHeight,
               zIndex: 25,
-              boxShadow: "0 6px 24px #0002",
+              borderTop: `1px solid ${t.color.divider}`,
             }
-          : { width: props.width, flexShrink: 0, boxShadow: t.shadow.panel }),
+          : { width: props.width, flexShrink: 0 }),
         display: "flex",
         flexDirection: "column",
         minHeight: 0,
         overflow: "hidden",
-        border: `1px solid ${t.color.divider}`,
-        borderRadius: t.layout.radiusCard,
+        borderRight: `1px solid ${t.color.divider}`,
+        borderRadius: 0,
         background: t.color.panel,
         font: "12px Inter, sans-serif",
         color: "#262626",
       }}
     >
       <header
-        style={{ padding: "8px 12px", borderBottom: "1px solid #E6E6E6" }}
+        style={{ padding: "6px 12px", borderBottom: `1px solid ${t.color.dividerSoft}` }}
       >
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <div
-            role="tablist"
-            aria-label="Sidebar tabs"
-            style={{ display: "flex", flex: 1, gap: 2, padding: 3, borderRadius: 9, background: t.color.field }}
+          <span style={{ flex: 1, fontWeight: 600 }}>Pages</span>
+          <button
+            type="button"
+            aria-label="New page"
+            title="New page"
+            onClick={props.addPage}
+            style={iconButton}
           >
-            {(["file", "tools"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={tab === value}
-                onClick={() => setTab(value)}
-                style={{
-                  ...row,
-                  flex: 1,
-                  justifyContent: "center",
-                  padding: "0 8px",
-                  height: 28,
-                  borderRadius: 6,
-                  background: tab === value ? t.color.panel : "transparent",
-                  boxShadow: tab === value ? t.shadow.raised : undefined,
-                  fontWeight: tab === value ? 600 : 400,
-                }}
-              >
-                {value === "file" ? "File" : "Tools"}
-              </button>
-            ))}
-          </div>
+            <Icon name="plus" size={14} />
+          </button>
           <button
             type="button"
             title="Find layers"
@@ -218,7 +181,7 @@ export function DesignSidebar(props: SidebarProps) {
               boxSizing: "border-box",
               background: "#F5F5F5",
               border: "1px solid #DDD",
-              borderRadius: 5,
+              borderRadius: 3,
               padding: "6px 8px",
               marginTop: 8,
               font: "inherit",
@@ -228,76 +191,8 @@ export function DesignSidebar(props: SidebarProps) {
         )}
       </header>
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-        {tab === "tools" ? (
-          <>
-            <div style={sectionTitle}>Tools</div>
-            <div style={{ padding: "0 8px 8px" }}>
-              {tools.map((tool) => (
-                <button
-                  key={tool.kind}
-                  type="button"
-                  aria-label={`Use ${tool.label}`}
-                  aria-pressed={props.tool === tool.kind}
-                  onClick={() => {
-                    props.pick(tool.kind);
-                    if (props.narrow) props.close();
-                  }}
-                  style={{
-                    ...row,
-                    borderRadius: 5,
-                    background:
-                      props.tool === tool.kind ? "#E5F4FF" : "transparent",
-                  }}
-                >
-                  <Icon
-                    name={tool.icon}
-                    size={16}
-                    color={props.tool === tool.kind ? "#007BE5" : "#333"}
-                  />
-                  <span style={{ flex: 1 }}>{tool.label}</span>
-                  <span style={{ color: "#999", fontSize: 10 }}>
-                    {tool.key}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div style={{ ...sectionTitle, borderTop: "1px solid #E6E6E6" }}>
-              Frame presets
-            </div>
-            {FRAME_PRESETS.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => props.preset(preset.width, preset.height)}
-                style={{ ...row, paddingLeft: 12 }}
-              >
-                <Icon name="frame" size={15} />
-                {preset.label}
-              </button>
-            ))}
-          </>
-        ) : (
-          <>
-            <div
-              style={{
-                ...sectionTitle,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              Pages
-              <button
-                type="button"
-                aria-label="New page"
-                title="New page"
-                onClick={props.addPage}
-                style={iconButton}
-              >
-                <Icon name="plus" size={14} />
-              </button>
-            </div>
-            <div style={{ padding: "0 8px 8px" }}>
+        <>
+            <div style={{ padding: "6px 8px" }}>
               {props.doc.pages.map((page) => (
                 <div
                   key={page.id}
@@ -461,8 +356,7 @@ export function DesignSidebar(props: SidebarProps) {
                   : "Create a frame, shape, or text"}
               </p>
             )}
-          </>
-        )}
+        </>
       </div>
       {!props.narrow && (
         <div
@@ -550,21 +444,6 @@ const nameButton: CSSProperties = {
   whiteSpace: "nowrap",
   textOverflow: "ellipsis",
   cursor: "default",
-};
-const row: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 9,
-  border: 0,
-  background: "transparent",
-  width: "100%",
-  height: 30,
-  padding: "0 8px",
-  font: "inherit",
-  color: "inherit",
-  textAlign: "left",
-  cursor: "default",
-  boxSizing: "border-box",
 };
 const sectionTitle: CSSProperties = {
   padding: "8px 12px",

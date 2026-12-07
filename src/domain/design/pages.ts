@@ -4,7 +4,7 @@ export type DesignPage = { id: string; name: string; background: string };
 export const createPage = (name: string): DesignPage => ({
   id: createId("page"),
   name,
-  background: "#F5F5F5",
+  background: "#FFFFFF",
 });
 
 /** Upgrade older documents once. Source IDs and frame-local child coordinates stay stable. */
