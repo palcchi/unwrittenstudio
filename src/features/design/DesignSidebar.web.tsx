@@ -110,8 +110,6 @@ export function DesignSidebar(props: SidebarProps) {
     <aside
       aria-label="File navigation"
       className="design-sidebar"
-      onKeyDown={event => { if (event.code === 'Space') event.stopPropagation(); }}
-      onKeyUp={event => { if (event.code === 'Space') event.stopPropagation(); }}
       style={{
         position: props.narrow ? "absolute" : "relative",
         ...(props.narrow
