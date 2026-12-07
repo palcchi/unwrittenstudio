@@ -435,7 +435,9 @@ const appRoute = (url) =>
     assert.ok(await motionZoom.isVisible(), 'Motion zoom remains reachable with the inspector closed');
     await p.getByRole('menuitem', { name: 'Fit active frame', exact: true }).press('Escape');
     await p.setViewportSize({ width: 1440, height: 900 });
+    await p.getByRole('tablist', { name: 'Motion inspector tabs', exact: true }).waitFor();
     await p.getByRole('button', { name: /^Zoom \(/ }).press('Space');
+    await p.getByRole('menuitem', { name: 'Fit all frames', exact: true }).waitFor();
     await p.screenshot({ path: path.join(artifacts, 'toolbar-motion-zoom.png') });
     await p.getByRole('menuitem', { name: 'Fit all frames', exact: true }).press('Enter');
     await expectFrameVisible('Motion canvas', 'Frame 1 motion frame');
