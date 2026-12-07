@@ -401,6 +401,12 @@ const appRoute = (url) =>
       const box = await toolbar.boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= width + 1, 'toolbar stays inside viewport');
       assert.ok(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'all toolbar groups remain visible');
+      const zoomMenu = p.getByRole('button', { name: /^Zoom \(/ });
+      assert.equal(await zoomMenu.count(), 1, 'canvas zoom is available once, including when the inspector is hidden');
+      const zoomBox = await zoomMenu.boundingBox();
+      assert.ok(zoomBox && zoomBox.x >= 0 && zoomBox.x + zoomBox.width <= width + 1, 'canvas zoom remains visible');
+      await zoomMenu.press('Space');
+      await p.getByRole('menuitem', { name: 'Fit page', exact: true }).press('Escape');
       if (width === 1024) {
         for (let i = 0; i < 7; i++) await f('Resize sidebar').press('ArrowRight');
         assert.ok(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'resizing the sidebar keeps the complete toolbar visible');
@@ -418,6 +424,13 @@ const appRoute = (url) =>
     await expectFrameVisible('Design canvas', 'Frame 2 canvas');
     await f('Open in Motion').press('Space');
     await f('Motion canvas').waitFor();
+    await p.setViewportSize({ width: 390, height: 900 });
+    const motionZoom = p.getByRole('button', { name: /^Zoom \(/ });
+    assert.equal(await motionZoom.count(), 1);
+    assert.ok(await motionZoom.isVisible(), 'Motion zoom remains reachable with the inspector closed');
+    await motionZoom.press('Space');
+    await p.getByRole('menuitem', { name: 'Fit active frame', exact: true }).press('Escape');
+    await p.setViewportSize({ width: 1440, height: 900 });
     await p.getByRole('button', { name: /^Zoom \(/ }).press('Space');
     await p.screenshot({ path: path.join(artifacts, 'toolbar-motion-zoom.png') });
     await p.getByRole('menuitem', { name: 'Fit all frames', exact: true }).press('Enter');

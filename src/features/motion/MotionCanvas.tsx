@@ -7,7 +7,6 @@ import { layerTextRuns } from '../../domain/design/text';
 import type { Composition } from '../../domain/motion/composition';
 import type { CanvasView } from '../editor/session';
 import { EditorToolbar, ToolbarButton, ToolbarDivider, WorkspaceModeSwitch } from '../editor/EditorToolbar';
-import { MenuButton } from '../editor/MenuButton';
 
 type Props = {
   doc: DesignDocument;
@@ -163,11 +162,6 @@ export function MotionCanvas(props: Props) {
     );
   }
 
-  const zoomBy = (factor: number) => {
-    const zoom = Math.max(0.02, Math.min(8, view.zoom * factor));
-    const ratio = zoom / view.zoom;
-    props.onViewChange({ zoom, pan: { x: view.pan.x * ratio, y: view.pan.y * ratio } });
-  };
   return (
     <div ref={root} aria-label="Motion canvas" tabIndex={0}
       data-zoom={view.zoom} data-pan-x={view.pan.x} data-pan-y={view.pan.y}
@@ -214,17 +208,10 @@ export function MotionCanvas(props: Props) {
       })}
       <div className="editor-canvas-dock">
         <EditorToolbar label="Motion tools">
-          <WorkspaceModeSwitch mode="Motion" onSwitch={props.onDesign} />
-          <ToolbarDivider />
           <ToolbarButton label="Select" icon="move" title="Select (V)" selected={!hand} onClick={() => setHand(false)} />
           <ToolbarButton label="Pan canvas" icon="hand" title="Pan canvas (H or Space + drag)" selected={hand} onClick={() => setHand(true)} />
           <ToolbarDivider />
-          <MenuButton label={`Zoom (${Math.round(view.zoom * 100)}%)`} icon="zoom" iconOnly toolbar above items={[
-            { label: 'Zoom preview in', icon: 'plus', shortcut: '+', action: () => zoomBy(1.2), group: `Canvas zoom · ${Math.round(view.zoom * 100)}%` },
-            { label: 'Zoom preview out', icon: 'minus', shortcut: '−', action: () => zoomBy(1 / 1.2) },
-            { label: 'Fit all frames', icon: 'fitPage', shortcut: 'Shift+1', separator: true, action: () => fit(false) },
-            { label: 'Fit active frame', icon: 'fitFrame', shortcut: 'Shift+2', action: () => fit(true) },
-          ]} />
+          <WorkspaceModeSwitch mode="Motion" onSwitch={props.onDesign} />
         </EditorToolbar>
       </div>
     </div>

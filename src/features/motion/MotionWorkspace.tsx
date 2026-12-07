@@ -1,6 +1,7 @@
 import { ExportDialog } from '../export/ExportDialog';
 import { EditorHeader } from '../editor/EditorHeader';
 import { EditorToolbar, WorkspaceModeSwitch } from '../editor/EditorToolbar';
+import { CanvasZoomMenu } from '../editor/CanvasZoomMenu';
 import { MotionCanvas } from './MotionCanvas';
 import { Timeline } from './Timeline';
 import { MotionCurveEditor } from './MotionCurveEditor';
@@ -253,6 +254,15 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
     </View>
   </View>;
 
+  const zoomBy = (factor: number) => setCanvasView(view => {
+    const zoom = Math.max(0.02, Math.min(8, view.zoom * factor));
+    const ratio = zoom / view.zoom;
+    return { zoom, pan: { x: view.pan.x * ratio, y: view.pan.y * ratio } };
+  });
+  const canvasZoom = <CanvasZoomMenu percent={Math.round(canvasView.zoom * 100)} motion
+    zoomIn={() => zoomBy(1.2)} zoomOut={() => zoomBy(1 / 1.2)}
+    fitPage={() => setFitPageRequest(n => n + 1)} fitSelection={() => setFitFrameRequest(n => n + 1)} />;
+
   const motionLayerRow = (layer: MotionLayer) => (
     <Pressable key={layer.id} accessibilityRole="button" accessibilityLabel={`Select ${layer.name} in layers`} accessibilityState={{ selected: selectedLayerId === layer.id }} onPress={() => { setSelectedLayerId(layer.id); setSelectedKeys([]); }} style={[s.layerRow, selectedLayerId === layer.id && s.layerSel]}>
       <Icon name={sources.get(layer.sourceLayerId)?.type === 'text' ? 'text' : 'rect'} size={16} color={t.color.textSecondary} />
@@ -321,8 +331,11 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
   const inspectorPanel = (
     <View style={[s.right, narrow && s.overlayRight, narrow && { maxHeight: winH * 0.72 }]}>
       {narrow && <View style={s.panelTitleRow}><Text style={s.panelTitle}>Inspector</Text><EditorButton label="Close inspector" icon="x" iconOnly onPress={() => setShowInspector(false)} /></View>}
-      <View style={s.tabs}><SegmentedControl variant="tabs" label="Motion inspector tabs" value={inspectorTab} onChange={setInspectorTab}
-        options={[{ value: 'properties', label: 'Properties' }, { value: 'effects', label: 'Effects' }]} /></View>
+      <View style={s.tabs}>
+        <View style={{ flex: 1, minWidth: 0 }}><SegmentedControl variant="tabs" label="Motion inspector tabs" value={inspectorTab} onChange={setInspectorTab}
+          options={[{ value: 'properties', label: 'Properties' }, { value: 'effects', label: 'Effects' }]} /></View>
+        {!narrow && canvasZoom}
+      </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
         <View style={s.selectionHeading}>
           <Icon name={selMotion ? sources.get(selMotion.sourceLayerId)?.type === 'text' ? 'text' : 'rect' : 'frame'} size={18} color={t.color.textSecondary} />
@@ -442,6 +455,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
     <View style={s.root}>
       {exporting && <ExportDialog name={comp.name} width={comp.width} height={comp.height} duration={comp.duration} frameRate={comp.frameRate} time={time} frame={seconds => compositionFrameToSvg(proj, comp, seconds)} close={() => setExporting(false)} />}
       <EditorHeader project={project.name} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+        viewControls={narrow ? canvasZoom : undefined}
         menus={[
           { label: 'File', items: [
             { label: 'Back to projects', icon: 'chevL', action: onBack },
@@ -546,7 +560,7 @@ const s = StyleSheet.create({
   center: { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: '#FFFFFF', overflow: 'hidden' },
   orphanBadge: { fontSize: 11, color: t.color.danger, backgroundColor: t.color.dangerSoft, paddingHorizontal: 12, paddingVertical: 6 },
   right: { width: 304, backgroundColor: t.color.panel, borderLeftWidth: 1, borderColor: t.color.divider, overflow: 'hidden' },
-  tabs: { padding: 12, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
+  tabs: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
   selectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingTop: 4 },
   selName: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: '600', color: t.color.text },
   selType: { fontSize: 11, color: t.color.textSecondary, marginTop: 0, marginBottom: 4 },

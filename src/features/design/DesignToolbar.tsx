@@ -22,12 +22,6 @@ export function DesignToolbar({
   rememberedShape,
   rememberedMove,
   pick,
-  percent,
-  fit,
-  fitSelection,
-  canFitSelection,
-  zoomIn,
-  zoomOut,
   onSwitch,
   switchDisabled,
   preset,
@@ -36,12 +30,6 @@ export function DesignToolbar({
   rememberedShape: Tool;
   rememberedMove: Tool;
   pick: (tool: Tool) => void;
-  percent: number;
-  fit: () => void;
-  fitSelection: () => void;
-  canFitSelection: boolean;
-  zoomIn: () => void;
-  zoomOut: () => void;
   onSwitch: () => void;
   switchDisabled?: boolean;
   preset?: (width: number, height: number) => void;
@@ -83,8 +71,6 @@ export function DesignToolbar({
   }
   return (
     <EditorToolbar label="Design tools">
-      <WorkspaceModeSwitch mode="Design" onSwitch={onSwitch} switchDisabled={switchDisabled} />
-      <ToolbarDivider />
       {group("Selection tools", ["move", "hand"], rememberedMove)}
       <div className="editor-tool-split" data-selected={tool === 'frame'}>
         <ToolbarButton
@@ -106,31 +92,7 @@ export function DesignToolbar({
         onClick={() => pick("text")}
       />
       <ToolbarDivider />
-      <MenuButton
-        label={`Zoom (${percent}%)`}
-        icon="zoom"
-        iconOnly
-        toolbar
-        above
-        items={[
-          { label: "Zoom in", icon: "plus", shortcut: "+", action: zoomIn, group: `Canvas zoom · ${percent}%` },
-          { label: "Zoom out", icon: "minus", shortcut: "−", action: zoomOut },
-          {
-            label: "Fit page",
-            icon: "fitPage",
-            shortcut: "Shift+1",
-            action: fit,
-            separator: true,
-          },
-          {
-            label: "Fit selection",
-            icon: "fitFrame",
-            shortcut: "Shift+2",
-            action: fitSelection,
-            disabled: !canFitSelection,
-          },
-        ]}
-      />
+      <WorkspaceModeSwitch mode="Design" onSwitch={onSwitch} switchDisabled={switchDisabled} />
     </EditorToolbar>
   );
 }
