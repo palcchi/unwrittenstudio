@@ -38,7 +38,7 @@ function createShowcase(): Project {
     mk('text', createId('layer'), 'Product description', newFrame.id, { x: 493, y: 377, width: 330, height: 95, text: 'Modern objects for curious minds. Explore the forms in between.', fontFamily: 'Inter', fontSize: 18, lineHeight: 1.5, fill: '#656160' }),
     mk('rectangle', createId('layer'), 'Explore button', newFrame.id, { x: 494, y: 490, width: 190, height: 55, fill: '#28272A', cornerRadius: 9, label: 'Explore collection', labelFontSize: 15, labelFontWeight: '600', labelFill: '#FFFFFF' }),
   ];
-  project = { ...project, design: { ...project.design, layers: [...initial, ...art] } };
+  project = { ...project, design: { ...project.design, layers: [initial[0], initial[1], ...art.slice(0, 3), ...initial.slice(2), ...art.slice(3)] } };
   project = syncProject(project);
   project = ensureComposition(project, newFrame.id);
   return project;
