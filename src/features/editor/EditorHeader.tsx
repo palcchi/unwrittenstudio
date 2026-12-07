@@ -1,15 +1,15 @@
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../../theme/typography';
 import { tokens as t } from '../../theme/tokens';
-import { EditorButton, SegmentedControl } from './EditorControls';
+import { EditorButton } from './EditorControls';
 import { MenuButton } from './MenuButton';
 import type { MenuItem } from './Menu.types';
 import type { IconName } from '../../theme/icons';
 
 type Action = { icon: IconName; label: string; press: () => void; disabled?: boolean; active?: boolean };
-type Props = { project: string; mode: 'Design' | 'Motion'; status: string; onHome: () => void; onSwitch: () => void; switchDisabled?: boolean; actions: Action[]; menus?: { label: string; items: MenuItem[] }[] };
+type Props = { project: string; status: string; onHome: () => void; actions: Action[]; menus?: { label: string; items: MenuItem[] }[] };
 
-export function EditorHeader({ project, mode, status, onHome, onSwitch, switchDisabled, actions, menus }: Props) {
+export function EditorHeader({ project, status, onHome, actions, menus }: Props) {
   const { width } = useWindowDimensions();
   const compact = width < 900;
   const stacked = width < 640;
@@ -41,14 +41,6 @@ export function EditorHeader({ project, mode, status, onHome, onSwitch, switchDi
         </View>
       )}
       <View style={s.actions}>
-        <View style={[s.modes, compact && s.compactModes, stacked && s.stackedModes]}>
-          <SegmentedControl label="Workspace" value={mode} onChange={onSwitch} touch={compact} variant="tabs"
-            options={[
-              { value: 'Design', label: 'Design', accessibilityLabel: 'Back to Design', disabled: mode !== 'Design' && switchDisabled },
-              { value: 'Motion', label: 'Motion', accessibilityLabel: 'Open in Motion', disabled: mode !== 'Motion' && switchDisabled },
-            ]} />
-        </View>
-        {!compact && <View style={s.divider} />}
         {actions.filter(action => !compact || action !== exportAction).map(renderAction)}
       </View>
     </View>
@@ -66,8 +58,4 @@ const s = StyleSheet.create({
   status: { fontSize: 11, color: t.color.textMuted },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   menuBar: { flexDirection: 'row', marginRight: 12 },
-  modes: { width: 148 },
-  compactModes: { width: 128 },
-  stackedModes: { flex: 1, width: 'auto', maxWidth: 184, marginRight: 'auto' },
-  divider: { width: 1, height: 20, backgroundColor: t.color.dividerSoft, marginHorizontal: 5 },
 });

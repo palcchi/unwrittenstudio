@@ -14,6 +14,7 @@ export type MenuProps = {
   items: MenuItem[];
   icon?: IconName;
   compact?: boolean;
+  iconOnly?: boolean;
   selected?: boolean;
   above?: boolean;
   touch?: boolean;

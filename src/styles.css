@@ -37,3 +37,78 @@ textarea,
 select {
   font-family: inherit;
 }
+
+.editor-toolbar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px;
+  border: 1px solid #e4e4e4;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.editor-workspace-modes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.editor-toolbar-button {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #525252;
+  cursor: pointer;
+}
+
+.editor-toolbar-button:hover:not(:disabled) {
+  background: #f2f2f2;
+}
+
+.editor-toolbar-button[aria-pressed='true'],
+.editor-toolbar-button[aria-selected='true'] {
+  background: #e5f4ff;
+  color: #087fce;
+}
+
+.editor-workspace-mode[aria-selected='true']::after {
+  position: absolute;
+  right: 10px;
+  bottom: 2px;
+  left: 10px;
+  height: 2px;
+  background: currentColor;
+  content: '';
+}
+
+.editor-toolbar-button:focus-visible,
+.editor-toolbar button:focus-visible {
+  outline: 2px solid #0d99ff;
+  outline-offset: 2px;
+}
+
+.editor-toolbar-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.editor-toolbar-divider {
+  flex: 0 0 1px;
+  align-self: center;
+  height: 22px;
+  margin: 0 4px;
+  background: #e4e4e4;
+}

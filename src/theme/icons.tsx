@@ -2,6 +2,10 @@ import { tokens as t } from './tokens';
 
 const paths = {
   frame: 'M8 3v18 M16 3v18 M3 8h18 M3 16h18',
+  motion: 'M3 5h18 M3 12h4 M15 12h6 M3 19h18 M11 8l4 4-4 4-4-4z',
+  fitPage: 'M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5 M7 8h4v8H7z M14 10h3v6h-3z',
+  fitFrame: 'M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5 M7 7h10v10H7z',
+  zoom: 'M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0 M15 15l6 6 M7 10h6 M10 7v6',
   rect: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
   ellipse: 'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0', line: 'M4 20L20 4',
   text: 'M4 7V4h16v3 M12 4v16 M8 20h8',

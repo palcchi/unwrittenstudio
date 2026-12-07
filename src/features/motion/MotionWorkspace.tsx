@@ -1,5 +1,6 @@
 import { ExportDialog } from '../export/ExportDialog';
 import { EditorHeader } from '../editor/EditorHeader';
+import { EditorToolbar, WorkspaceModeSwitch } from '../editor/EditorToolbar';
 import { MotionCanvas } from './MotionCanvas';
 import { Timeline } from './Timeline';
 import { MotionCurveEditor } from './MotionCurveEditor';
@@ -237,8 +238,8 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
   }, [compDuration]);
 
   if (!comp) return <View style={s.root}>
-    <EditorHeader project={project.name} mode="Motion" status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
-      onSwitch={() => onDesign()} actions={[
+    <EditorHeader project={project.name} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+      actions={[
         { icon: 'undo', label: 'Undo', press: undo, disabled: !canUndo },
         { icon: 'redo', label: 'Redo', press: redo, disabled: !canRedo },
       ]} />
@@ -246,6 +247,9 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
       <Text style={s.h}>No composition yet</Text>
       <Text style={s.muted}>Create a frame in Design, then open it here as a composition.</Text>
       {summaries.map(({ frame }) => <EditorButton key={frame.id} label={`Animate ${frame.name}`} onPress={() => openFrame(frame.id)} />)}
+      <div style={{ position: 'absolute', left: '50%', bottom: 12, transform: 'translateX(-50%)', maxWidth: 'calc(100% - 24px)' }}>
+        <EditorToolbar label="Motion tools"><WorkspaceModeSwitch mode="Motion" onSwitch={() => onDesign()} /></EditorToolbar>
+      </div>
     </View>
   </View>;
 
@@ -429,7 +433,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
   return (
     <View style={s.root}>
       {exporting && <ExportDialog name={comp.name} width={comp.width} height={comp.height} duration={comp.duration} frameRate={comp.frameRate} time={time} frame={seconds => compositionFrameToSvg(proj, comp, seconds)} close={() => setExporting(false)} />}
-      <EditorHeader project={project.name} mode="Motion" status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+      <EditorHeader project={project.name} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
         menus={[
           { label: 'File', items: [
             { label: 'Back to projects', icon: 'chevL', action: onBack },
@@ -452,7 +456,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
             { label: 'Go to end', shortcut: 'End', action: () => { setPlaying(false); setTime(comp.duration); } },
             { label: 'Loop', selected: loop, action: () => setLoop(value => !value), separator: true },
           ] },
-        ]} onSwitch={() => onDesign(comp.sourceFrameId)} actions={[
+        ]} actions={[
           ...(narrow ? [
             { icon: 'layers' as const, label: 'Layers', active: showBrowser, press: () => { setShowInspector(false); setShowBrowser(!showBrowser); } },
             { icon: 'inspector' as const, label: 'Inspector', active: showInspector, press: () => { setShowBrowser(false); setShowInspector(!showInspector); } },
@@ -471,6 +475,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
                 fitPageRequest={fitPageRequest} fitFrameRequest={fitFrameRequest} showSafe={showSafe}
                 onViewChange={setCanvasView} onFrameSelect={openFrame}
                 onLayerSelect={id => { setSelectedLayerId(id); setSelectedKeys([]); }}
+                onDesign={() => onDesign(comp.sourceFrameId)}
                 onTogglePlayback={() => setPlaying(value => !value)} />
               {compOrphaned && <Text style={s.orphanBadge}>Source frame deleted — animation kept in the timeline</Text>}
             </View>
