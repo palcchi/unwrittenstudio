@@ -9,6 +9,24 @@ const paths = {
   rect: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
   ellipse: 'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0', line: 'M4 20L20 4',
   text: 'M4 7V4h16v3 M12 4v16 M8 20h8',
+  textAlignLeft: 'M4 5h16 M4 10h10 M4 15h16 M4 20h10',
+  textAlignCenter: 'M4 5h16 M7 10h10 M4 15h16 M7 20h10',
+  textAlignRight: 'M4 5h16 M10 10h10 M4 15h16 M10 20h10',
+  directionH: 'M4 12h16 M8 8l-4 4 4 4 M16 8l4 4-4 4',
+  directionV: 'M12 4v16 M8 8l4-4 4 4 M8 16l4 4 4-4',
+  opacity: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 3v18 M15 5v14 M18 8v8',
+  fontSize: 'M3 19L8 5l5 14 M5 14h6 M16 8h5 M18.5 8v11 M16 19h5',
+  fontWeight: 'M6 4h7a4 4 0 0 1 0 8H6z M6 12h8a4 4 0 0 1 0 8H6z',
+  unlink: 'M9 15l6-6 M8 3v3 M3 8h3 M16 18v3 M18 16h3 M7 9l-3 3a4 4 0 0 0 6 6l3-3 M11 9l3-3a4 4 0 0 1 6 6l-3 3',
+  paddingTop: 'M4 3h16v18H4z M7 7h10 M12 11v7 M9 14l3-3 3 3',
+  paddingRight: 'M3 4h18v16H3z M17 7v10 M6 12h7 M10 9l3 3-3 3',
+  paddingBottom: 'M4 3h16v18H4z M7 17h10 M12 6v7 M9 10l3 3 3-3',
+  paddingLeft: 'M3 4h18v16H3z M7 7v10 M11 12h7 M14 9l-3 3 3 3',
+  magnet: 'M5 3v11a7 7 0 0 0 14 0V3h-5v11a2 2 0 0 1-4 0V3z M5 8h5 M14 8h5',
+  keyframeOff: 'M12 3l9 9-9 9-9-9z M8 12h8',
+  keyframeAdd: 'M12 3l9 9-9 9-9-9z M8 12h8 M12 8v8',
+  info: 'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0 M12 11v6 M12 7h.01',
+  checkCircle: 'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0 M7 12l3 3 7-7',
   eye: 'M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12z M15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
   eyeOff: 'M3 3l18 18 M10 5c7-1 12 7 12 7s-1 3-4 5 M6 6c-3 2-4 6-4 6s3 7 10 7c2 0 3 0 5-1 M10 10a3 3 0 0 0 4 4',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3 M6 10h12v11H6z M12 14v3',
@@ -52,7 +70,7 @@ const paths = {
 export type IconName = keyof typeof paths;
 export type IconProps = { name: IconName; size?: number; color?: string };
 export function Icon({ name, size = 16, color = t.color.textSecondary }: IconProps) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden={true} focusable="false">
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden={true} focusable="false" style={{ flexShrink: 0, display: 'block' }}>
     <path d={paths[name]} stroke={color} strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round" />
   </svg>;
 }

@@ -524,11 +524,11 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
           )}
         </ScrollView>
         } />
-        <View style={s.dockWrap}>
+        <div className="editor-canvas-dock">
           <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} preset={addFramePreset} percent={pct} fit={fitToScreen}
             onSwitch={openMotion} switchDisabled={!frame} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length}
             zoomIn={() => setZoomClamped(zoom * 1.25)} zoomOut={() => setZoomClamped(zoom / 1.25)} />
-        </View>
+        </div>
       </View>
       {rightVisible && (
         <View style={[ui.panel, ui.floatingPanel, s.right, narrow && s.overlayRight, narrow && { maxHeight: winH * 0.72 }]}>
@@ -668,7 +668,6 @@ const s = StyleSheet.create({
   frameSize: { fontSize: 11, color: t.color.textSecondary },
   artWrap: { alignItems: 'center', justifyContent: 'center' },
   stageNote: { fontSize: 11, color: t.color.textMuted, marginTop: 12 },
-  dockWrap: { alignItems: 'center', paddingVertical: 6, paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: t.color.dividerSoft, backgroundColor: '#FFFFFF' },
   dock: { flexDirection: 'row', backgroundColor: '#EBEBEB', borderWidth: 1, borderColor: t.color.divider, borderRadius: 16, padding: 5, gap: 4, justifyContent: 'center', maxWidth: '100%', boxShadow: '0 2px 6px rgba(0,0,0,0.06)' },
   tool: { width: 62, flexShrink: 1, minWidth: 36, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 11, gap: 4 },
   toolOn: { backgroundColor: t.color.accentSoft, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' },

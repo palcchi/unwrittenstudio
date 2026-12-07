@@ -16,12 +16,12 @@ export function ColorSwatch({
     <label
       title={label}
       style={{
-        width: 24,
-        height: 24,
+        width: 20,
+        height: 20,
         flexShrink: 0,
         position: "relative",
-        borderRadius: 4,
-        border: "1px solid #0002",
+        borderRadius: 5,
+        border: "1px solid rgba(37,39,43,.12)",
         background: color,
         overflow: "hidden",
         boxSizing: "border-box",
