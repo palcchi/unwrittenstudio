@@ -11,6 +11,7 @@ export type MenuItem = {
 };
 export type MenuProps = {
   label: string;
+  displayLabel?: string;
   items: MenuItem[];
   icon?: IconName;
   compact?: boolean;

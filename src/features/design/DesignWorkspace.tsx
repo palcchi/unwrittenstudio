@@ -1,5 +1,6 @@
 import { ExportDialog } from '../export/ExportDialog';
 import { EditorHeader } from '../editor/EditorHeader';
+import { CanvasZoomMenu } from '../editor/CanvasZoomMenu';
 import { readPageSession, writePageSession } from '../editor/session';
 import { DesignCanvas } from './DesignCanvas';
 import { EditorButton, SegmentedControl, PropertyField, InspectorSection, editorStyles as ui } from '../editor/EditorControls';
@@ -393,6 +394,9 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
   ];
   const leftVisible = !narrow || showLayers;
   const rightVisible = !narrow || showInspector;
+  const canvasZoom = <CanvasZoomMenu percent={pct}
+    zoomIn={() => setZoomClamped(zoom * 1.25)} zoomOut={() => setZoomClamped(zoom / 1.25)}
+    fitPage={fitToScreen} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length} />;
   return (
     <View style={s.root}>
       <Modal visible={!!previewFrame} onRequestClose={() => setPresenting(null)} animationType="fade">
@@ -408,6 +412,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
       </Modal>
       {exporting && frame && <ExportDialog name={frame.name} width={frame.width} height={frame.height} frame={() => designFrameToSvg(doc, frame.id)!} close={() => setExporting(false)} />}
       <EditorHeader project={projectName} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+        viewControls={narrow ? canvasZoom : undefined}
         menus={menuItems} actions={[
           ...(narrow ? [
             { icon: 'layers' as const, label: 'Layers', active: showLayers, press: () => { setShowInspector(false); setShowLayers(!showLayers); } },
@@ -525,9 +530,8 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
         </ScrollView>
         } />
         <div className={`editor-canvas-dock${!narrow && winW - sidebarWidth - t.layout.rightPanel < 440 ? ' is-compact' : ''}`}>
-          <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} preset={addFramePreset} percent={pct} fit={fitToScreen}
-            onSwitch={openMotion} switchDisabled={!frame} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length}
-            zoomIn={() => setZoomClamped(zoom * 1.25)} zoomOut={() => setZoomClamped(zoom / 1.25)} />
+          <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} preset={addFramePreset}
+            onSwitch={openMotion} switchDisabled={!frame} />
         </div>
       </View>
       {rightVisible && (
@@ -535,6 +539,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
           <View style={ui.panelHeader}>
             <View style={ui.row}><View style={{ flex: 1 }}><SegmentedControl label="Inspector tabs" value={tab} onChange={setTab} variant="tabs"
               options={[{ value: 'design', label: 'Design' }, { value: 'prototype', label: 'Prototype' }]} /></View>
+              {!narrow && canvasZoom}
               {narrow && <EditorButton label="Close inspector" icon="x" iconOnly onPress={() => setShowInspector(false)} />}
             </View>
           </View>

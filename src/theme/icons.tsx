@@ -3,7 +3,7 @@ import { tokens as t } from './tokens';
 const paths = {
   frame: 'M8 3v18 M16 3v18 M3 8h18 M3 16h18',
   motion: 'M15 5l7 7-7 7-7-7z M2 6h5 M1 12h3 M2 18h5',
-  design: 'M13 3l8 8-5 9-12 1 1-12z M4 21l7-7 M14 11a2 2 0 1 0-4 0 2 2 0 1 0 4 0',
+  design: 'M3 3h17v5H8v13H3z M7 3v2 M11 3v2 M15 3v2 M3 11h2 M3 15h2 M3 19h2 M12 11l9 6-4 1-2 4z',
   fitPage: 'M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5 M7 8h4v8H7z M14 10h3v6h-3z',
   fitFrame: 'M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5 M7 7h10v10H7z',
   zoom: 'M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0 M15 15l6 6 M7 10h6 M10 7v6',

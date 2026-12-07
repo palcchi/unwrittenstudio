@@ -6,6 +6,7 @@ import type { MenuProps } from "./Menu.types";
 
 export function MenuButton({
   label,
+  displayLabel,
   items,
   icon,
   compact,
@@ -105,7 +106,7 @@ export function MenuButton({
         }}
       >
         {icon && <Icon name={icon} size={compact && !iconOnly && !touch ? 12 : toolbar ? 20 : 18} color="currentColor" />}
-        {!compact && !iconOnly && label}
+        {!compact && !iconOnly && (displayLabel ?? label)}
       </button>
       {position &&
         createPortal(

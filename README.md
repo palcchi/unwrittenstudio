@@ -65,4 +65,4 @@ Projects are saved in the browser's localStorage. The existing project format an
 
 The supported delivery target is the web editor. This migration does not produce Android or iOS applications. SVG, PNG, JPEG, animated GIF, and project JSON export continue through the browser implementations.
 
-See the [architecture](./docs/ARCHITECTURE.md), [migration notes](./docs/WEB_MIGRATION.md), and [roadmap](./docs/ROADMAP.md). The [QA report](./docs/QA_REPORT.md) also contains historical checks from earlier versions.
+See the [architecture](./docs/ARCHITECTURE.md), [migration notes](./docs/WEB_MIGRATION.md), [roadmap](./docs/ROADMAP.md), and [Figma feature and workflow audit](./docs/FIGMA_GAP_AUDIT.md). The [QA report](./docs/QA_REPORT.md) also contains historical checks from earlier versions.

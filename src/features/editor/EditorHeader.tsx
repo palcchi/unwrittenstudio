@@ -1,4 +1,5 @@
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import type { ReactNode } from 'react';
 import { Text } from '../../theme/typography';
 import { tokens as t } from '../../theme/tokens';
 import { EditorButton } from './EditorControls';
@@ -7,9 +8,9 @@ import type { MenuItem } from './Menu.types';
 import { Icon, type IconName } from '../../theme/icons';
 
 type Action = { icon: IconName; label: string; press: () => void; disabled?: boolean; active?: boolean };
-type Props = { project: string; status: string; onHome: () => void; actions: Action[]; menus?: { label: string; items: MenuItem[] }[] };
+type Props = { project: string; status: string; onHome: () => void; actions: Action[]; menus?: { label: string; items: MenuItem[] }[]; viewControls?: ReactNode };
 
-export function EditorHeader({ project, status, onHome, actions, menus }: Props) {
+export function EditorHeader({ project, status, onHome, actions, menus, viewControls }: Props) {
   const { width } = useWindowDimensions();
   const compact = width < 900;
   const stacked = width < 640;
@@ -43,6 +44,7 @@ export function EditorHeader({ project, status, onHome, actions, menus }: Props)
         </View>
       )}
       <View style={s.actions}>
+        {viewControls}
         {actions.filter(action => !compact || action !== exportAction).map(renderAction)}
       </View>
     </View>
