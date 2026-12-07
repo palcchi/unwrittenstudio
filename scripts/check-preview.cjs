@@ -104,14 +104,17 @@ async function main() {
     await waitUntilReady(url);
     if (interrupted) throw new Error(`Interrupted by ${interrupted}.`);
     console.log(`Running browser regression against ${url}`);
+    exitCode = 0;
     for (const check of browserChecks) {
+      console.log(`Browser suite: ${check}`);
       browser = spawn(process.execPath, [path.join(__dirname, check)], {
         cwd: root,
         env: { ...process.env, URL: url },
         stdio: 'inherit',
       });
-      exitCode = await waitForExit(browser);
-      if (exitCode !== 0 || interrupted) break;
+      const result = await waitForExit(browser);
+      if (result !== 0) exitCode = 1;
+      if (interrupted || serverExit || serverError) break;
     }
     if (serverError) throw serverError;
     if (serverExit && !interrupted) {
