@@ -17,6 +17,8 @@ Hold **Space** to pan. Use **Ctrl/Cmd + wheel** to zoom around the pointer, **Sh
 
 See [Working with frames in Design and Motion](./docs/EDITOR_WORKSPACE.md) for the page canvas and navigation behavior.
 
+For grouping, image import, text that resizes its container, reusable cards, and nested prototype previews, see [Content workflows](./docs/CONTENT_WORKFLOWS.md).
+
 ## Development
 
 The application uses **React, TypeScript, React Router, and Vite**. React Native Web remains a compatibility layer for existing editor controls while browser UI is migrated incrementally. Expo is no longer required.

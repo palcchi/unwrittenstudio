@@ -22,7 +22,8 @@ import { ANIMATABLE, BEZIER_PRESETS, deleteKeyframe, findKeyframe, findProp, is3
 import { ensureComposition, frameSummaries, isOrphanComposition, orphanCompositions, syncProject, type Project } from '../../domain/project/project';
 import { formatTimecode, frameToSeconds, secondsToFrame, snapTimeToFrame } from '../../domain/timeline/time';
 import { compositionFrameToSvg } from '../../domain/export/svg';
-import { createId } from '../../domain/design/document';
+import { createId, type DesignLayer } from '../../domain/design/document';
+import type { IconName } from '../../theme/icons';
 
 type Props = { project: Project; durable: boolean; onChange: (p: Project, phase?: EditPhase) => void; history: ProjectHistoryControls; onBack: () => void; initialFrame?: string; initialPage?: string; onFrameChange: (frame: string) => void; onDesign: (frame?: string) => void };
 const fmtClock = (seconds: number, fps = 30) => formatTimecode(seconds, fps);
@@ -263,9 +264,24 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
     zoomIn={() => zoomBy(1.2)} zoomOut={() => zoomBy(1 / 1.2)}
     fitPage={() => setFitPageRequest(n => n + 1)} fitSelection={() => setFitFrameRequest(n => n + 1)} />;
 
-  const motionLayerRow = (layer: MotionLayer) => (
-    <Pressable key={layer.id} accessibilityRole="button" accessibilityLabel={`Select ${layer.name} in layers`} accessibilityState={{ selected: selectedLayerId === layer.id }} onPress={() => { setSelectedLayerId(layer.id); setSelectedKeys([]); }} style={[s.layerRow, selectedLayerId === layer.id && s.layerSel]}>
-      <Icon name={sources.get(layer.sourceLayerId)?.type === 'text' ? 'text' : 'rect'} size={16} color={t.color.textSecondary} />
+  const sourceIcon = (layer?: DesignLayer): IconName => layer?.type === 'text' ? 'text' : layer?.type === 'frame' ? 'frame'
+    : layer?.type === 'group' ? 'group' : layer?.type === 'image' ? 'image' : layer?.type === 'ellipse' ? 'ellipse' : layer?.type === 'line' ? 'line' : 'rect';
+  const sourceChildren = new Map<string, DesignLayer[]>();
+  for (const source of proj.design.layers) {
+    if (!source.parentId) continue;
+    const children = sourceChildren.get(source.parentId) ?? [];
+    children.push(source); sourceChildren.set(source.parentId, children);
+  }
+  const sourceRows = (parentId: string, depth = 0, ancestors = new Set<string>()): { source: DesignLayer; depth: number }[] => {
+    if (ancestors.has(parentId) || depth > 50) return [];
+    const path = new Set(ancestors).add(parentId);
+    return [...(sourceChildren.get(parentId) ?? [])].reverse().flatMap(source => [
+      { source, depth }, ...sourceRows(source.id, depth + 1, path),
+    ]);
+  };
+  const motionLayerRow = (layer: MotionLayer, depth = 0) => (
+    <Pressable key={layer.id} accessibilityRole="button" accessibilityLabel={`Select ${layer.name} in layers`} accessibilityState={{ selected: selectedLayerId === layer.id }} onPress={() => { setSelectedLayerId(layer.id); setSelectedKeys([]); }} style={[s.layerRow, { paddingLeft: 8 + Math.min(depth, 8) * 12 }, selectedLayerId === layer.id && s.layerSel]}>
+      <Icon name={sourceIcon(sources.get(layer.sourceLayerId))} size={16} color={t.color.textSecondary} />
       <Text style={[s.layerName, selectedLayerId === layer.id && s.layerNameOn, layer.orphaned && { color: t.color.danger }]} numberOfLines={1}>{layer.name}{layer.orphaned ? sources.has(layer.sourceLayerId) ? ' · unlinked' : ' · deleted' : ''}</Text>
       <Pressable onPress={event => { event.stopPropagation(); patchLayer(layer.id, previous => ({ ...previous, visible: !previous.visible })); }} style={s.eyeHit} accessibilityRole="button" accessibilityLabel={layer.visible ? `Hide ${layer.name} in preview` : `Show ${layer.name} in preview`}>
         <Icon name={layer.visible ? 'eye' : 'eyeOff'} size={14} color={layer.visible ? t.color.textSecondary : t.color.textMuted} />
@@ -286,9 +302,19 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
         <View style={s.secRow}><Text style={s.secLabel}>{page.name}</Text></View>
         {summaries.map(({ frame }) => {
           const active = comp.sourceFrameId === frame.id;
-          const children = proj.design.layers.filter(layer => layer.parentId === frame.id);
+          const rows = sourceRows(frame.id);
           const query = layerQuery.trim().toLowerCase();
-          if (query && !frame.name.toLowerCase().includes(query) && !children.some(layer => layer.name.toLowerCase().includes(query))) return null;
+          const frameMatches = frame.name.toLowerCase().includes(query);
+          const matching = new Set<string>();
+          for (const { source } of rows) {
+            if (!frameMatches && !source.name.toLowerCase().includes(query)) continue;
+            let current: DesignLayer | undefined = source;
+            const seen = new Set<string>();
+            while (current && current.id !== frame.id && !seen.has(current.id)) {
+              matching.add(current.id); seen.add(current.id); current = sources.get(current.parentId ?? '');
+            }
+          }
+          if (query && !frameMatches && !matching.size) return null;
           return <View key={frame.id}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Open frame ${frame.name} in Motion`} accessibilityState={{ selected: active }} onPress={() => openFrame(frame.id)} style={[s.compRow, active && s.compSel]}>
               <Icon name={active ? 'chevD' : 'chevR'} size={12} color={t.color.textMuted} />
@@ -296,14 +322,14 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
               <Text style={[s.compName, active && s.compNameOn]} numberOfLines={1}>{frame.name}</Text>
             </Pressable>
             {active && <View style={s.layerTree}>
-              {[...children].reverse().filter(layer => !query || layer.name.toLowerCase().includes(query)).map(source => {
+              {rows.filter(({ source }) => !query || matching.has(source.id)).map(({ source, depth }) => {
                 const motion = comp.layers.find(layer => layer.sourceLayerId === source.id && !layer.orphaned);
-                return motion ? motionLayerRow(motion) : <View key={source.id} style={s.layerRow}>
-                  <Icon name={source.type === 'text' ? 'text' : 'rect'} size={16} color={t.color.textMuted} />
+                return motion ? motionLayerRow(motion, depth) : <View key={source.id} style={[s.layerRow, { paddingLeft: 8 + Math.min(depth, 8) * 12 }]}>
+                  <Icon name={sourceIcon(source)} size={16} color={t.color.textMuted} />
                   <Text numberOfLines={1} style={s.layerName}>{source.name}</Text><Text style={s.muted}>Static</Text>
                 </View>;
               })}
-              {comp.layers.filter(layer => layer.orphaned).map(motionLayerRow)}
+              {comp.layers.filter(layer => layer.orphaned).map(layer => motionLayerRow(layer))}
             </View>}
           </View>;
         })}
@@ -313,7 +339,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
             <Pressable onPress={() => selectComposition(orphan)} style={[s.compRow, comp.id === orphan.id && s.compSel]} accessibilityRole="button" accessibilityLabel={`Open unlinked animation ${orphan.name}`}>
               <Icon name="frame" size={16} color={t.color.danger} /><Text style={s.compName}>{orphan.name}</Text>
             </Pressable>
-            {comp.id === orphan.id && <View style={s.layerTree}>{orphan.layers.map(motionLayerRow)}</View>}
+            {comp.id === orphan.id && <View style={s.layerTree}>{orphan.layers.map(layer => motionLayerRow(layer))}</View>}
           </View>)}
         </>}
       </ScrollView>

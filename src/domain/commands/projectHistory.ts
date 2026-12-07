@@ -2,12 +2,20 @@ import { isSameProject, takeFuture, takePast } from './motionHistory';
 import { syncProject, type Project } from '../project/project';
 import { applyAutoLayout } from '../design/layout';
 import { markComponentOverrides, syncComponents } from '../design/components';
+import type { DesignDocument } from '../design/document';
+import { motionHierarchyError, rebaseHierarchyMotion } from '../motion/hierarchy';
 
 export type EditPhase = 'commit' | 'preview' | 'system';
 export type ProjectEdit = Project | ((current: Project) => Project);
 export type HistoryEntry = { past: Project[]; future: Project[]; pending?: Project };
 export type EditorState = { projects: Project[]; histories: Record<string, HistoryEntry> };
 const emptyHistory = (): HistoryEntry => ({ past: [], future: [] });
+
+/** The UI preflight and actual transaction must validate the same propagated
+ * hierarchy, including affected component instances and derived layout. */
+export function normalizeDesignEdit(previous: DesignDocument, next: DesignDocument): DesignDocument {
+  return previous === next ? next : applyAutoLayout(syncComponents(applyAutoLayout(markComponentOverrides(previous, next))));
+}
 
 /** One project history across Design and Motion. Gesture previews replace the
  * live document; only the starting snapshot enters history on release. UI
@@ -54,9 +62,9 @@ export function createProjectEditorStore(projects: Project[]) {
       const edited = typeof update === 'function' ? update(current) : update;
       // Detect explicit instance edits before layout/source propagation changes
       // geometry. Both derived passes belong to the same undoable user action.
-      const design = edited.design === current.design ? edited.design
-        : applyAutoLayout(syncComponents(applyAutoLayout(markComponentOverrides(current.design, edited.design))));
-      const next = syncProject(design === edited.design ? edited : { ...edited, design });
+      const design = normalizeDesignEdit(current.design, edited.design);
+      if (motionHierarchyError(current, design)) return;
+      const next = syncProject(rebaseHierarchyMotion(current, design === edited.design ? edited : { ...edited, design }));
       let history = state.histories[id] ?? emptyHistory();
       if (phase === 'system') {
         if (!isSameProject(current, next)) replace(next, history);

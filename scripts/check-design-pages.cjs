@@ -185,8 +185,8 @@ assert.equal(designFrameToSvg(renderProject.design, renderFrame.id), sourceSvg,
   "Motion overrides never mutate source Design artwork");
 console.log("Design/Motion SVG: static children, nested transforms, frame clipping, fit-scaled text and override precedence");
 
-// A retained animation track can become unlinked even while its Design source
-// remains visible: disabling animation or grouping the source must not hide it.
+// Explicitly disabling animation retains an unlinked track. Grouping keeps
+// descendants linked to the same composition and preserves active overrides.
 const linkedProject = {
   ...renderProject,
   compositions: [{ ...renderComp, layers: renderComp.layers.map(layer => layer.id !== motionText.id ? layer : {
@@ -206,12 +206,23 @@ for (const [reason, patch] of [
   } });
   const composition = reconciled.compositions[0];
   const retained = composition.layers.find(layer => layer.id === linkedTrack.id);
-  assert.ok(retained?.orphaned, `${reason} sources retain their unlinked animation track`);
+  assert.ok(retained, `${reason} sources retain their original Motion track ID`);
+  assert.equal(retained.sourceLayerId, linkedTrack.sourceLayerId);
+  assert.equal(retained.orphaned, reason === "static", `${reason} sources follow the explicit animation-link contract`);
   assert.deepEqual(retained.properties, linkedTrack.properties, `${reason} sources retain every keyframe`);
   const output = compositionFrameToSvg(reconciled, composition, 0);
   assert.match(output, /data-layer-id="styled-text"/, `${reason} live sources remain visible`);
-  assert.ok(output.includes("Source heading") && !output.includes("Motion &lt;&amp;&gt;"),
-    `${reason} sources use their static Design content instead of unlinked animation overrides`);
+  if (reason === "static") {
+    assert.ok(output.includes("Source heading") && !output.includes("Motion &lt;&amp;&gt;"),
+      "explicitly static sources use Design content instead of unlinked animation overrides");
+  } else {
+    assert.ok(output.includes("Motion &lt;&amp;&gt;") && !output.includes("Source heading"),
+      "grouped descendants keep their active Motion text override");
+    assert.match(output, /data-layer-id="styled-text"[^>]*transform="matrix\(1 0 0 1 500 60\)"/,
+      "the grouped track still supplies its animated local transform inside the group");
+    assert.match(output, /fill="#CC5500"[^>]*>Motion &lt;&amp;&gt;<\/text>/,
+      "the grouped track still supplies its Motion fill override");
+  }
   const relinked = syncProject({ ...reconciled, design: linkedProject.design });
   const restoredTrack = relinked.compositions[0].layers.find(layer => layer.id === linkedTrack.id);
   assert.equal(restoredTrack.orphaned, false);
@@ -219,4 +230,4 @@ for (const [reason, patch] of [
   assert.ok(compositionFrameToSvg(relinked, relinked.compositions[0], 0).includes("Motion &lt;&amp;&gt;"),
     "restoring the linked source restores its animation overrides");
 }
-console.log("unlinked Motion tracks preserve visible static/grouped sources and retain keyframes for relinking");
+console.log("Motion hierarchy: static sources retain orphan tracks; grouped sources retain active IDs, keyframes, transforms and appearance overrides");

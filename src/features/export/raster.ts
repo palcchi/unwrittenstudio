@@ -1,4 +1,5 @@
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
+import { embedExportFonts } from './fonts';
 
 type Options = { format: 'png' | 'jpeg' | 'gif'; frame: (seconds: number) => string; width: number; height: number;
   duration: number; frameRate: number; time: number; name: string; signal: AbortSignal; progress: (percent: number) => void };
@@ -17,7 +18,8 @@ export async function exportRaster(options: Options) {
   const encoder = animated ? GIFEncoder() : null;
   for (let i = 0; i < count; i++) {
     if (signal.aborted) return;
-    const svg = frame(animated ? i / fps : options.time);
+    const svg = await embedExportFonts(frame(animated ? i / fps : options.time));
+    if (signal.aborted) return;
     const image = new Image();
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {

@@ -1,7 +1,7 @@
 // Motion domain. A Composition references a Design frame; its layers reference
 // source layers by ID. Design owns source geometry/fill/text; Motion owns the
 // animated overrides below. Sync (project.ts) reconciles without losing keyframes.
-import { createId, type DesignDocument } from '../design/document';
+import { createId, selectedTree, type DesignDocument } from '../design/document';
 import { frameToSeconds, secondsToFrame } from '../timeline/time';
 
 export type Interpolation = 'linear' | 'hold' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'bezier';
@@ -51,12 +51,18 @@ export const defaultCamera = (): Camera => ({ x: 0, y: 0, z: 0, rotationX: 0, ro
 export const ANIMATABLE: AnimatableProperty[] = ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity', 'anchorX', 'anchorY', 'z', 'rotationX', 'rotationY'];
 export const is3DProperty = (p: AnimatableProperty) => p === 'z' || p === 'rotationX' || p === 'rotationY';
 
+/** A frame composition can animate all of its descendants. Nested frames keep
+ * their own independent compositions, while an outer composition retains its
+ * existing stable links when artwork is grouped or wrapped in a new frame. */
+export function compositionSources(doc: DesignDocument, frameId: string) {
+  return selectedTree(doc, [frameId]).filter(layer => layer.id !== frameId && layer.motionEnabled !== false);
+}
+
 export function createComposition(doc: DesignDocument, frameId: string, frameRate = 30, duration = 10, demo = false): Composition | null {
   const frame = doc.layers.find((l) => l.id === frameId && l.type === 'frame');
   if (!frame) return null;
   const kf = (time: number, value: number): Keyframe => ({ id: createId('kf'), time, value, interpolation: 'ease-in-out' });
-  const layers: MotionLayer[] = doc.layers
-    .filter((l) => l.parentId === frameId && l.motionEnabled !== false)
+  const layers: MotionLayer[] = compositionSources(doc, frameId)
     .map((l) => {
       const keyframes = (values: number[]) => [23, 149, 275].map((frame, i) => kf(frameToSeconds(frame, frameRate), values[i]));
       const properties: AnimatedProperty[] = !demo ? [] : l.name === 'Headline'

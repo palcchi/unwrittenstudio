@@ -11,6 +11,11 @@ import type { MenuItem } from '../editor/Menu.types';
 import { DesignInspector, alignmentOptions } from './DesignInspector';
 import { AutoLayoutSection } from './AutoLayoutSection';
 import { ComponentSection } from './ComponentSection';
+import { HierarchySection } from './HierarchySection';
+import { ImageSection } from './ImageSection';
+import { loadImageAsset } from './imageImport';
+import { PrototypeFrame } from './PrototypeFrame';
+import { addAutoLayoutToSelection, canUngroupSelection, canWrapSelection, dropSelection, frameSelection, groupSelection, moveSelection, ungroupSelection, type HierarchyResult } from '../../domain/design/hierarchy';
 import { layoutManagedAxes } from '../../domain/design/layout';
 import { cloneComponentLayers } from '../../domain/design/components';
 import { useEffect, useRef, useState } from 'react';
@@ -25,7 +30,7 @@ import { layerState, parentDelta, selectionRoots, worldBounds } from '../../doma
 import { designFrameToSvg } from '../../domain/export/svg';
 import type { EditPhase, ProjectHistoryControls } from '../../domain/commands/projectHistory';
 
-type Props = { doc: DesignDocument; projectName: string; onChange: (d: DesignDocument, phase?: EditPhase) => void; history: ProjectHistoryControls; onBack: () => void; initialFrame?: string; initialPage?: string; onPageChange?: (id: string) => void; durable: boolean; onMotion: (id: string) => void };
+type Props = { doc: DesignDocument; projectName: string; onChange: (d: DesignDocument, phase?: EditPhase) => void; history: ProjectHistoryControls; onBack: () => void; initialFrame?: string; initialPage?: string; onPageChange?: (id: string) => void; durable: boolean; onMotion: (id: string) => void; checkHierarchy?: (next: DesignDocument) => string | undefined };
 type InspectorTab = 'design' | 'prototype';
 const iconFor = (type: LayerKind): IconName => (type === 'frame' ? 'frame' : type === 'text' ? 'text' : type === 'ellipse' ? 'ellipse' : type === 'line' ? 'line' : type === 'image' ? 'image' : 'rect');
 
@@ -84,7 +89,7 @@ const h = StyleSheet.create({
   br: { position: 'absolute', right: -5, bottom: -5, width: 9, height: 9, backgroundColor: '#FFF', borderWidth: 2, borderColor: t.color.accent, borderRadius: 2 },
 });
 
-export function DesignWorkspace({ doc, projectName, onChange, history, onBack, onMotion, initialFrame, initialPage, onPageChange, durable }: Props) {
+export function DesignWorkspace({ doc, projectName, onChange, history, onBack, onMotion, initialFrame, initialPage, onPageChange, durable, checkHierarchy }: Props) {
   const { width: winW, height: winH } = useWindowDimensions();
   const narrow = winW < 1024;
   const initialRoot = doc.layers.find(l => l.id === initialFrame);
@@ -92,6 +97,8 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
   const initialSession = readPageSession(doc.id, firstPage.id);
   const [activePageId, setActivePageId] = useState(firstPage.id);
   const page = doc.pages.find(p => p.id === activePageId) ?? doc.pages[0];
+  const pageRef = useRef(page.id);
+  useEffect(() => { pageRef.current = page.id; }, [page.id]);
   const visibleLayers = pageLayers(doc, page.id);
   const firstFrame = visibleLayers.find(f => f.id === (initialFrame ?? initialSession.activeFrameId) && f.type === 'frame') ?? visibleLayers.find(f => f.type === 'frame');
   const initialSelection = initialSession.selectedIds?.filter(id => visibleLayers.some(l => l.id === id))
@@ -117,6 +124,10 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
   const [sidebarWidth, setSidebarWidth] = useState(240);
   const [showLayers, setShowLayers] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [importing, setImporting] = useState(false);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const imageRequest = useRef<{ replaceId?: string; parentId: string | null; pageId: string } | null>(null);
   const frames = framesOf(doc);
   const pageFrames = visibleLayers.filter(l => l.type === 'frame');
   const frame = pageFrames.find(f => f.id === activeFrameId) ?? pageFrames[0];
@@ -151,7 +162,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
   };
   const updateSelection = (patch: Partial<DesignLayer>, record = true) => {
     if (!selected) return;
-    const primaryOnly = ['name', 'text', 'textRuns', 'fontSize', 'fontWeight'].some(key => key in patch);
+    const primaryOnly = ['name', 'text', 'textRuns', 'fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'letterSpacing', 'textSizing', 'image'].some(key => key in patch);
     const transform = ['x', 'y', 'rotation', 'scaleX', 'scaleY'].some(key => key in patch);
     const ids = primaryOnly && patch.fill === undefined ? [selected.id]
       : transform ? selectionRoots(docRef.current, selectedIds).map(layer => layer.id) : selectedIds;
@@ -183,6 +194,56 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
   const selectLayer = (id: string | null, additive = false) => {
     selectIds(!id ? [] : additive ? selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id] : [id]);
   };
+  const applyHierarchy = (result: HierarchyResult) => {
+    const error = result.error ?? checkHierarchy?.(result.document);
+    if (error) { setNotice(error); return; }
+    setNotice('');
+    if (result.document !== docRef.current) commit(result.document);
+    selectIds(result.selectedIds);
+    // Wrapping artwork is still an edit within the current composition. A
+    // nested frame's independent Motion workspace remains an explicit choice.
+    if (result.document.layers.some(layer => layer.id === activeFrameId && layer.type === 'frame')
+      && result.selectedIds.every(id => selectedTree(result.document, [activeFrameId]).some(layer => layer.id === id))) setActiveFrameId(activeFrameId);
+  };
+  const groupSelected = () => applyHierarchy(groupSelection(docRef.current, selectedIds));
+  const ungroupSelected = () => applyHierarchy(ungroupSelection(docRef.current, selectedIds));
+  const frameSelected = () => applyHierarchy(frameSelection(docRef.current, selectedIds));
+  const autoLayoutSelected = () => applyHierarchy(addAutoLayoutToSelection(docRef.current, selectedIds));
+  const moveSelected = (parentId: string | null) => applyHierarchy(moveSelection(docRef.current, selectedIds, parentId));
+  const requestImage = (replaceId?: string) => {
+    if (importing) return;
+    const container = selected && (selected.type === 'frame' || selected.type === 'group') ? selected
+      : docRef.current.layers.find(layer => layer.id === selected?.parentId) ?? frame;
+    imageRequest.current = { replaceId, parentId: container?.id ?? null, pageId: page.id };
+    imageInput.current?.click();
+  };
+  const importImage = async (file: File) => {
+    const request = imageRequest.current;
+    if (!request) return;
+    setImporting(true); setNotice('');
+    try {
+      const asset = await loadImageAsset(file);
+      const current = docRef.current;
+      if (pageRef.current !== request.pageId) throw new Error('The page changed while importing. Place the image on the current page.');
+      if (!current.pages.some(item => item.id === request.pageId)) throw new Error('The destination page is no longer available.');
+      if (request.replaceId) {
+        const target = current.layers.find(item => item.id === request.replaceId);
+        if (!target || layerState(current, target).locked) throw new Error('Select an unlocked image to replace.');
+        update(target.id, { image: { ...asset.image, fit: target.image?.fit ?? 'cover', positionX: target.image?.positionX ?? 50, positionY: target.image?.positionY ?? 50 } });
+      } else {
+        const parent = current.layers.find(item => item.id === request.parentId);
+        if (request.parentId && (!parent || layerState(current, parent).locked)) throw new Error('Choose an unlocked container for the image.');
+        const factor = Math.min(1, (parent ? parent.width * 0.8 : 960) / asset.image.naturalWidth, (parent ? parent.height * 0.8 : 720) / asset.image.naturalHeight);
+        const width = Math.max(4, asset.image.naturalWidth * factor), height = Math.max(4, asset.image.naturalHeight * factor);
+        const layer: DesignLayer = { ...createLayer('image', 1, parent?.id ?? null), pageId: request.pageId,
+          name: asset.name, width, height, x: parent ? (parent.width - width) / 2 : 0, y: parent ? (parent.height - height) / 2 : 0,
+          fill: 'transparent', image: asset.image };
+        commit({ ...current, layers: [...current.layers, layer] }); selectIds([layer.id]);
+        setTool('move'); setFitSelectionRequest(value => value + 1);
+      }
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'The image could not be imported.'); }
+    finally { setImporting(false); }
+  };
   const openPage = (id: string) => {
     if (id === page.id) return;
     writePageSession(doc.id, page.id, { view: { zoom, pan }, selectedIds, activeFrameId });
@@ -209,7 +270,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
   };
   const add = (kind: LayerKind) => {
     if (kind === 'frame') { addFramePreset(1920, 1080); return; }
-    const l = { ...createLayer(kind, children.length + 1, frame?.id ?? null), pageId: page.id };
+    const l = { ...createLayer(kind, children.length + 1, frame?.id ?? null), pageId: page.id, ...(kind === 'text' ? { textSizing: 'auto-width' as const } : {}) };
     commit({ ...doc, layers: [...doc.layers, l] }); selectIds([l.id]);
   };
   const insertCopies = (items: DesignLayer[], destination?: string) => {
@@ -326,8 +387,8 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
     }));
   }, []);
   // Web keyboard shortcuts. Typing in a field never triggers document commands.
-  const keysRef = useRef({ undo, redo, remove, duplicate, copySelection, pasteSelection, nudge, selectLayer, pick });
-  useEffect(() => { keysRef.current = { undo, redo, remove, duplicate, copySelection, pasteSelection, nudge, selectLayer, pick }; });
+  const keysRef = useRef({ undo, redo, remove, duplicate, copySelection, pasteSelection, nudge, selectLayer, pick, groupSelected, ungroupSelected, frameSelected, autoLayoutSelected, requestImage, presenting });
+  useEffect(() => { keysRef.current = { undo, redo, remove, duplicate, copySelection, pasteSelection, nudge, selectLayer, pick, groupSelected, ungroupSelected, frameSelected, autoLayoutSelected, requestImage, presenting }; });
   useEffect(() => {
     const w = globalThis as any;
     if (!w.addEventListener) return;
@@ -338,11 +399,15 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
       const mod = e.metaKey || e.ctrlKey;
       const k = String(e.key ?? '').toLowerCase();
       const fn = keysRef.current;
+      if (fn.presenting) return;
       if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); fn.undo(); }
       else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); fn.redo(); }
       else if (mod && k === 'd') { e.preventDefault(); fn.duplicate(); }
       else if (mod && k === 'c') { fn.copySelection(); }
       else if (mod && k === 'v') { fn.pasteSelection(); }
+      else if (mod && k === 'g') { e.preventDefault(); if (e.shiftKey) fn.ungroupSelected(); else if (e.altKey) fn.frameSelected(); else fn.groupSelected(); }
+      else if (mod && e.shiftKey && k === 'k') { e.preventDefault(); fn.requestImage(); }
+      else if (!mod && e.shiftKey && !e.altKey && k === 'a') { e.preventDefault(); fn.autoLayoutSelected(); }
       else if (!mod && !e.altKey && ['v','h','r','o','t','f','l'].includes(k)) {
         const keys = { v: 'move', h: 'hand', r: 'rectangle', o: 'ellipse', t: 'text', f: 'frame', l: 'line' } as const;
         e.preventDefault();
@@ -366,6 +431,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
       { label: 'Back to projects', icon: 'chevL', action: onBack },
       { label: 'New page', icon: 'plus', action: addPage, separator: true },
       { label: 'New frame', icon: 'frame', action: () => add('frame'), separator: true },
+      { label: 'Place image…', icon: 'image', shortcut: 'Ctrl+Shift+K', action: () => requestImage(), disabled: importing },
       { label: 'Preview prototype', icon: 'play', action: () => setPresenting(frame?.id ?? null), disabled: !frame },
       { label: 'Export frame…', icon: 'export', action: () => setExporting(true), disabled: !frame, separator: true },
     ] },
@@ -385,7 +451,11 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
       { label: 'Fit selection', shortcut: 'Shift+2', action: () => setFitSelectionRequest(n => n + 1), disabled: !selectedIds.length },
     ] },
     { label: 'Arrange', items: [
-      { label: 'Bring forward', icon: 'layers', action: () => reorder(1), disabled: !selected || selected.locked || orderIndex < 0 || orderIndex === siblings.length - 1 },
+      { label: 'Group selection', icon: 'group', shortcut: 'Ctrl+G', action: groupSelected, disabled: !canWrapSelection(doc, selectedIds) },
+      { label: 'Ungroup selection', icon: 'ungroup', shortcut: 'Ctrl+Shift+G', action: ungroupSelected, disabled: !canUngroupSelection(doc, selectedIds) },
+      { label: 'Frame selection', icon: 'frame', shortcut: 'Ctrl+Alt+G', action: frameSelected, disabled: !canWrapSelection(doc, selectedIds) },
+      { label: 'Add auto layout', icon: 'layout', shortcut: 'Shift+A', action: autoLayoutSelected, disabled: !selectedIds.length || selectedIds.some(id => { const layer = doc.layers.find(item => item.id === id); return layer && layerState(doc, layer).locked; }) },
+      { label: 'Bring forward', icon: 'layers', action: () => reorder(1), disabled: !selected || selected.locked || orderIndex < 0 || orderIndex === siblings.length - 1, separator: true },
       { label: 'Send backward', icon: 'layers', action: () => reorder(-1), disabled: !selected || selected.locked || orderIndex <= 0 },
       ...alignmentOptions.map((option, index) => ({ label: option.label, icon: option.icon, action: () => alignSelected(option.value), disabled: !canAlign || !selected || layerState(doc, selected).locked, separator: index === 0 })),
       { label: 'Distribute horizontally', icon: 'distributeH', action: () => distributeSelected('x'), disabled: selectedIds.length < 3, separator: true },
@@ -399,14 +469,14 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
     fitPage={fitToScreen} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length} />;
   return (
     <View style={s.root}>
+      <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg" aria-label="Import image file" style={{ display: 'none' }}
+        onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importImage(file); }} />
       <Modal visible={!!previewFrame} onRequestClose={() => setPresenting(null)} animationType="fade">
         {previewFrame && <View style={{ flex: 1, backgroundColor: '#e9ecf0', padding: 12, justifyContent: 'center', alignItems: 'center', gap: 12 }}>
           <Text style={s.selName}>{previewFrame.name}</Text>
-          <View style={{ width: previewFrame.width * previewScale, height: previewFrame.height * previewScale, backgroundColor: previewFrame.fill, overflow: 'hidden' }}>
-            {doc.layers.filter(l => l.parentId === previewFrame.id && l.visible).map(l => <Draggable key={l.id} layer={l} scale={previewScale}
-              fitScale={672 / previewFrame.width} selected={false} preview onMove={() => {}} onSelect={() => {}}
-              onActivate={frames.some(f => f.id === l.prototypeTargetId) ? () => setPresenting(l.prototypeTargetId!) : undefined} />)}
-          </View>
+          <div onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setPresenting(null); } }}>
+            <PrototypeFrame doc={doc} frame={previewFrame} scale={previewScale} navigate={setPresenting} />
+          </div>
           <Pressable accessibilityRole="button" onPress={() => setPresenting(null)} style={s.headBtn}><Text>Close preview</Text></Pressable>
         </View>}
       </Modal>
@@ -429,6 +499,8 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
         width={sidebarWidth} resize={setSidebarWidth} maxHeight={winH * 0.72} select={selectLayer}
         openFrame={id => { setActiveFrameId(id); selectLayer(id); }} update={update} back={onBack}
         motion={openMotion} close={() => setShowLayers(false)} pick={pick} tool={tool} preset={addFramePreset}
+        drop={(ids, targetId, position) => applyHierarchy(dropSelection(docRef.current, ids, targetId, position))}
+        canDrop={(ids, targetId, position) => { const result = dropSelection(docRef.current, ids, targetId, position); return !result.error && !checkHierarchy?.(result.document); }}
         fallback={
       (
         <View style={[ui.panel, s.left, narrow && s.overlayLeft, narrow && { maxHeight: winH * 0.72 }]}>
@@ -493,7 +565,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
           setView={(nextZoom, nextPan) => { setZoom(nextZoom); setPan(nextPan); }}
           create={(kind, bounds, parentId) => {
             const count = docRef.current.layers.filter(l => l.type === kind && (kind === 'frame' || l.parentId === frame?.id)).length + 1;
-            const layer = { ...createLayer(kind, count, kind === 'frame' ? null : parentId), pageId: page.id, ...(kind === 'frame' ? { fill: '#FFFFFF' } : {}), ...bounds };
+            const layer = { ...createLayer(kind, count, kind === 'frame' ? null : parentId), pageId: page.id, ...(kind === 'frame' ? { fill: '#FFFFFF' } : {}), ...(kind === 'text' ? { textSizing: 'auto-height' as const } : {}), ...bounds };
             commit({ ...docRef.current, layers: [...docRef.current.layers, layer] });
             if (kind === 'frame') setActiveFrameId(layer.id);
             selectLayer(layer.id); setTool('move');
@@ -531,8 +603,12 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
         } />
         <div className={`editor-canvas-dock${!narrow && winW - sidebarWidth - t.layout.rightPanel < 440 ? ' is-compact' : ''}`}>
           <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} preset={addFramePreset}
-            onSwitch={openMotion} switchDisabled={!frame} />
+            onSwitch={openMotion} switchDisabled={!frame} placeImage={() => requestImage()} />
         </div>
+        {(notice || importing) && <div role="status" className="editor-notice">
+          <span>{importing ? 'Importing image…' : notice}</span>
+          {!importing && <EditorButton iconOnly icon="x" label="Dismiss message" onPress={() => setNotice('')} />}
+        </div>}
       </View>
       {rightVisible && (
         <View style={[ui.panel, ui.floatingPanel, s.right, narrow && s.overlayRight, narrow && { maxHeight: winH * 0.72 }]}>
@@ -560,7 +636,9 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
               selectedLayers={visibleLayers.filter(layer => selectedIds.includes(layer.id))} lockedCount={visibleLayers.filter(layer => selectedIds.includes(layer.id) && layerState(doc, layer).locked).length} flip={flipSelection}
               managed={selectedIds.reduce<{ position: boolean; width: boolean; height: boolean }>((axes, id) => { const layer = doc.layers.find(item => item.id === id); const managed = layer ? layoutManagedAxes(doc, layer) : axes; return { position: axes.position || managed.position, width: axes.width || managed.width, height: axes.height || managed.height }; }, { position: false, width: false, height: false })}
               layoutControls={<>
+                <HierarchySection doc={doc} pageId={page.id} selectedIds={selectedIds} group={groupSelected} ungroup={ungroupSelected} frame={frameSelected} autoLayout={autoLayoutSelected} move={moveSelected} />
                 <AutoLayoutSection doc={doc} selectedIds={selectedIds} update={update} begin={beginTransient} end={endTransient} />
+                {selectedIds.length === 1 && selected.type === 'image' && <ImageSection layer={selected} disabled={layerState(doc, selected).locked || importing} replace={() => requestImage(selected.id)} update={updateSelection} begin={beginTransient} end={endTransient} />}
                 <ComponentSection doc={doc} selectedIds={selectedIds} change={(next, ids) => { commit(next); if (ids) selectIds(ids); }}
                   goToMain={id => { const main = doc.layers.find(layer => layer.id === id); if (main?.pageId && main.pageId !== page.id) openPage(main.pageId); selectIds([id]); setFitSelectionRequest(value => value + 1); }} />
               </>}

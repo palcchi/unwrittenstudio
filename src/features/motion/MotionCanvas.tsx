@@ -3,10 +3,10 @@ import { evaluateCompositionAtTime } from '../../domain/animation/evaluate';
 import type { DesignDocument, DesignLayer } from '../../domain/design/document';
 import { layerState, worldBounds } from '../../domain/design/geometry';
 import { pageLayers, sourceFrame } from '../../domain/design/pages';
-import { layerTextRuns } from '../../domain/design/text';
 import type { Composition } from '../../domain/motion/composition';
 import type { CanvasView } from '../editor/session';
 import { EditorToolbar, ToolbarButton, ToolbarDivider, WorkspaceModeSwitch } from '../editor/EditorToolbar';
+import { ImageArtwork, TextArtwork } from '../editor/LayerArtwork';
 
 type Props = {
   doc: DesignDocument;
@@ -120,28 +120,29 @@ export function MotionCanvas(props: Props) {
   function renderLayer(layer: DesignLayer, frame?: DesignLayer, active = false, depth = 0): React.ReactNode {
     if (!layer.visible || depth > 50) return null;
     const owner = layer.type === 'frame' ? layer : frame;
-    const insideActive = layer.type === 'frame' ? layer.id === composition.sourceFrameId : active;
+    const insideActive = active || layer.id === composition.sourceFrameId;
     const motion = active ? tracked.get(layer.id) : undefined;
     const value = motion ? animated.get(layer.id) : undefined;
     if (motion && !value) return null;
     const textScale = layer.renderAtFitScale && owner ? owner.width / 672 : 1;
     const selected = !!value && value.motion.id === selectedLayerId;
     const isFrame = layer.type === 'frame';
+    const isActiveFrame = isFrame && layer.id === composition.sourceFrameId;
     const transform = value
       ? `matrix(${value.matrix.join(',')}) perspective(900px) rotateX(${value.rotationX}deg) rotateY(${value.rotationY}deg)`
       : `translate(${layer.x}px,${layer.y}px) rotate(${layer.rotation}deg) scale(${layer.scaleX},${layer.scaleY})`;
     const children = doc.layers.filter(child => child.parentId === layer.id);
-    // Evaluated Z ordering is kept for direct animated children; static content
-    // remains at its source stacking position when no depth is applied.
+    // Evaluate each sibling group in its source parent space, including nested
+    // frames. Static content keeps source stacking when no depth is applied.
     if (insideActive) children.sort((a, b) => (animated.get(a.id)?.z ?? 0) - (animated.get(b.id)?.z ?? 0));
     return (
       <div key={layer.id}
         aria-label={isFrame ? `${layer.name} motion frame` : `Select ${layer.name} in preview`}
         data-frame-id={isFrame ? layer.id : undefined}
-        data-active-frame={isFrame ? String(insideActive) : undefined}
+        data-active-frame={isFrame ? String(isActiveFrame) : undefined}
         data-source-layer-id={layer.id}
         data-selected={String(selected)}
-        onPointerDown={e => owner ? select(e, owner.id, isFrame ? undefined : layer) : startPan(e)}
+        onPointerDown={e => owner ? select(e, insideActive ? composition.sourceFrameId : owner.id, layer.id === composition.sourceFrameId ? undefined : layer) : startPan(e)}
         style={{
           position: 'absolute', left: 0, top: 0, width: layer.width, height: layer.height,
           transform, transformOrigin: value ? '0 0' : `${layer.width / 2}px ${layer.height / 2}px`,
@@ -149,15 +150,16 @@ export function MotionCanvas(props: Props) {
           borderRadius: layer.type === 'ellipse' ? '50%' : layer.cornerRadius,
           background: layer.type === 'text' || layer.type === 'group' ? 'transparent' : value?.motion.fillOverride ?? layer.fill,
           border: `${layer.strokeWidth}px solid ${layer.stroke}`, boxSizing: 'border-box',
-          boxShadow: isFrame ? `0 0 0 ${1 / view.zoom}px ${insideActive ? blue : '#D6D6D6'}` : undefined,
+          boxShadow: isFrame ? `0 0 0 ${1 / view.zoom}px ${isActiveFrame ? blue : '#D6D6D6'}` : undefined,
           outline: selected ? `${1 / view.zoom}px solid ${blue}` : undefined,
           display: 'flex', flexDirection: 'column', justifyContent: 'center',
           overflow: isFrame && layer.clip ? 'hidden' : 'visible', cursor: hand || space ? 'grab' : 'default',
         }}>
-        {layer.type === 'text' && layerTextRuns(layer, value?.motion.textOverride).map((run, index) => <div key={index} style={{ fontFamily: 'Inter, sans-serif', fontSize: run.fontSize * textScale, fontWeight: Number(run.fontWeight ?? 400), lineHeight: 1.15, color: value?.motion.fillOverride ?? run.fill, whiteSpace: 'pre-wrap', textAlign: layer.textAlign ?? 'left', pointerEvents: 'none' }}>{run.text}</div>)}
+        <ImageArtwork layer={layer} />
+        <TextArtwork layer={layer} textScale={textScale} fillOverride={value?.motion.fillOverride} textOverride={value?.motion.textOverride} />
         {layer.label && <span style={{ textAlign: 'center', fontSize: (layer.labelFontSize ?? 16) * textScale, color: layer.labelFill ?? '#fff', pointerEvents: 'none' }}>{layer.label}</span>}
         {children.map(child => renderLayer(child, owner, insideActive, depth + 1))}
-        {isFrame && insideActive && props.showSafe && <div style={{ position: 'absolute', inset: '5%', border: `${1 / view.zoom}px dashed #999`, pointerEvents: 'none' }} />}
+        {isActiveFrame && props.showSafe && <div style={{ position: 'absolute', inset: '5%', border: `${1 / view.zoom}px dashed #999`, pointerEvents: 'none' }} />}
       </div>
     );
   }

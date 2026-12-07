@@ -25,5 +25,7 @@ export type SidebarProps = {
   pick: (tool: "move" | LayerKind | "hand") => void;
   tool: "move" | LayerKind | "hand";
   preset: (width: number, height: number) => void;
+  drop: (ids: string[], targetId: string, position: 'before' | 'after' | 'inside') => void;
+  canDrop: (ids: string[], targetId: string, position: 'before' | 'after' | 'inside') => boolean;
   fallback: ReactNode;
 };

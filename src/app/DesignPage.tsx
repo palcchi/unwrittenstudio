@@ -2,6 +2,8 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 import { DesignWorkspace } from '../features/design/DesignWorkspace';
 import { useProjects, useProjectEditor } from '../features/projects/ProjectStore';
 import { ensureComposition } from '../domain/project/project';
+import { motionHierarchyError } from '../domain/motion/hierarchy';
+import { normalizeDesignEdit } from '../domain/commands/projectHistory';
 
 export function DesignPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,6 +29,7 @@ export function DesignPage() {
       doc={project.design}
       projectName={project.name}
       history={editor.history}
+      checkHierarchy={next => motionHierarchyError(project, normalizeDesignEdit(project.design, next))}
       onChange={(design, phase) => editor.change(current => ({ ...current, design }), phase)}
       onBack={() => { editor.history.end(); navigate('/', { replace: true }); }}
       onMotion={frameId => {

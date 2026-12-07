@@ -25,6 +25,7 @@ export function DesignToolbar({
   onSwitch,
   switchDisabled,
   preset,
+  placeImage,
 }: {
   tool: Tool;
   rememberedShape: Tool;
@@ -33,6 +34,7 @@ export function DesignToolbar({
   onSwitch: () => void;
   switchDisabled?: boolean;
   preset?: (width: number, height: number) => void;
+  placeImage?: () => void;
 }) {
   function group(label: string, tools: Tool[], remembered: Tool) {
     const active = tools.includes(tool);
@@ -54,7 +56,7 @@ export function DesignToolbar({
           toolbar
           icon="chevD"
           above
-          items={choices
+          items={[...choices
             .filter((item) => tools.includes(item.tool))
             .map((item) => ({
               label: item.label,
@@ -64,7 +66,7 @@ export function DesignToolbar({
               action: () => {
                 pick(item.tool);
               },
-            }))}
+            })), ...(tools.includes('rectangle') && placeImage ? [{ label: 'Place image…', icon: 'image' as const, shortcut: 'Ctrl+Shift+K', separator: true, action: placeImage }] : [])]}
         />
       </div>
     );

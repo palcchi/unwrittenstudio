@@ -24,6 +24,8 @@ Dragging and resizing show alignment guides near other visible objects. Snapping
 
 ### Auto layout
 
+Group/Ungroup, Frame selection, and Auto Layout wrapping are available in Arrange and in the selection's Structure section. Use Ctrl/Cmd+G, Ctrl/Cmd+Shift+G, Ctrl/Cmd+Alt+G, and Shift+A respectively. Drag a layer row between rows to reorder, or onto the center of a frame/group to reparent. The Parent selector provides a keyboard-accessible alternative. These operations preserve layer identities, world geometry, and linked Motion keyframes where the transform is representable. Unsupported animated transfers report a reason instead of changing the artwork. See [Content workflows](./CONTENT_WORKFLOWS.md).
+
 Select one frame or group and choose **Add auto layout**. Set Horizontal or Vertical, gap, padding on each side, and Start/Center/End cross-axis alignment. Visible children flow in document order. Hidden children leave no space; locked children still follow changes to their parent's layout.
 
 | Sizing | Behavior |
@@ -36,7 +38,13 @@ Hug and Fill cannot depend on each other on the same axis. Changing a parent axi
 
 Nested containers are measured from their children before Fill space is allocated. **Remove auto layout** preserves the resulting positions and dimensions. Reflow is saved as ordinary Design geometry, so Motion and export use the same positions and frame sizes.
 
-This implementation supports one-dimensional stacks. It has no wrap, grid, absolute-position exception, or intrinsic text measurement. Layout uses local boxes and preserves rotation/scale. Fixed-size children can overflow insufficient space; a frame's Clip content setting controls visibility.
+This implementation supports one-dimensional stacks with measured text. Auto width sizes a text layer to its content; Auto height wraps text to its current or allocated Fill width. Nested Hug containers resize in the same transaction. Legacy text keeps its saved box until autosizing is selected. Wrap, grid, and absolute-position exceptions remain unavailable. Layout uses local boxes and preserves rotation/scale. Fixed-size children can overflow insufficient space; a frame's Clip content setting controls visibility.
+
+### Images, text, and prototype
+
+Place image is available in File and the Shape dropdown (Ctrl/Cmd+Shift+K). Images are embedded in the project, including JSON backups. The Image inspector supports replacement, Crop to fill, Fit image, and focal X/Y. Static SVG is imported as an image. GIF/APNG/animated WebP use their default/first frame. Inputs are limited to 2 MiB; large decoded images and unsupported active/external SVG content are rejected with a useful message.
+
+Typography offers Inter, Arial, Georgia, and Courier New, line height, letter spacing, and Fixed/Auto width/Auto height sizing. Inter is bundled; system choices use explicit fallback stacks. Design, Motion, recursive prototype preview, and SVG use shared line breaks and image placement. Downloaded SVG and raster exports embed the used bundled Inter faces. Prototype clicks and keyboard activation work inside nested groups/components, respecting each ancestor's transform, visibility, opacity, and clipping.
 
 ### Reusable components
 

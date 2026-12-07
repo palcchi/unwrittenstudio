@@ -1,6 +1,8 @@
 import { normalizePages } from '../domain/design/pages';
 import type { Project } from '../domain/project/project';
 import { createProject } from '../domain/project/project';
+import { isUsableImage } from '../domain/design/images';
+import { FONT_OPTIONS } from '../domain/design/text';
 
 const KEY = 'unwritten.projects.v2';
 type Envelope = { version: 2; projects: Project[] };
@@ -57,6 +59,12 @@ function usableLayer(value: unknown) {
     && (value.layoutSizing === undefined || (record(value.layoutSizing)
       && ['fixed', 'fill'].includes(String(value.layoutSizing.width)) && ['fixed', 'fill'].includes(String(value.layoutSizing.height))))
     && (value.component === undefined || usableComponent(value.component))
+    && (value.image === undefined || (value.type === 'image' && isUsableImage(value.image)))
+    && (value.fontFamily === undefined || FONT_OPTIONS.some(font => font.value === value.fontFamily))
+    && (value.lineHeight === undefined || (finite(value.lineHeight) && value.lineHeight >= 0.5 && value.lineHeight <= 4))
+    && (value.letterSpacing === undefined || (finite(value.letterSpacing) && value.letterSpacing >= -100 && value.letterSpacing <= 1000))
+    && (value.textRunGap === undefined || (finite(value.textRunGap) && value.textRunGap >= 0 && value.textRunGap <= 1_000_000))
+    && (value.textSizing === undefined || ['fixed', 'auto-width', 'auto-height'].includes(String(value.textSizing)))
     && (value.text == null || typeof value.text === 'string')
     && (value.textRuns == null || (Array.isArray(value.textRuns) && value.textRuns.every(run =>
       record(run) && typeof run.text === 'string' && typeof run.fill === 'string' && finite(run.fontSize))));

@@ -20,6 +20,8 @@ import {
 import type { CanvasProps } from "./DesignCanvas.types";
 import { snapMove, snapResize, snapTargets, type SnapGuide, type SnapTarget, type ResizeHandle } from '../../domain/design/snapping';
 import { layoutManagedAxes } from '../../domain/design/layout';
+import { fontFamilyCss, textLetterSpacing, textLineHeight } from '../../domain/design/text';
+import { ImageArtwork, TextArtwork } from '../editor/LayerArtwork';
 
 const blue = "#0D99FF";
 const handles: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -417,34 +419,8 @@ export function DesignCanvas(props: CanvasProps) {
           overflow: layer.type === "frame" && layer.clip ? "hidden" : "visible",
         }}
       >
-        {layer.type === "text" &&
-          editing !== layer.id &&
-          (layer.textRuns?.length
-            ? layer.textRuns
-            : [
-                {
-                  text: layer.text ?? "",
-                  fontSize: layer.fontSize ?? 32,
-                  fill: layer.fill,
-                  fontWeight: layer.fontWeight,
-                },
-              ]
-          ).map((run, i) => (
-            <div
-              key={i}
-              style={{
-                fontWeight: Number(run.fontWeight ?? 400),
-                fontSize: run.fontSize * textScale,
-                fontFamily: "Inter, sans-serif",
-                color: run.fill,
-                whiteSpace: "pre-wrap",
-                lineHeight: 1.15,
-                textAlign: layer.textAlign ?? "left",
-              }}
-            >
-              {run.text}
-            </div>
-          ))}
+        <ImageArtwork layer={layer} />
+        {editing !== layer.id && <TextArtwork layer={layer} textScale={textScale} />}
         {layer.label && (
           <span
             style={{
@@ -500,7 +476,12 @@ export function DesignCanvas(props: CanvasProps) {
               border: `1px solid ${blue}`,
               background: "transparent",
               color: layer.fill,
-              font: `${(layer.fontSize ?? 32) * textScale}px Inter, sans-serif`,
+              fontFamily: fontFamilyCss(layer.fontFamily),
+              fontSize: (layer.fontSize ?? 32) * textScale,
+              fontWeight: Number(layer.fontWeight ?? 400),
+              lineHeight: textLineHeight(layer),
+              letterSpacing: textLetterSpacing(layer) * textScale,
+              textAlign: layer.textAlign ?? 'left',
               boxSizing: "border-box",
             }}
           />
