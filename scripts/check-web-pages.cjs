@@ -425,8 +425,13 @@ const appRoute = (url) =>
     await expectFrameVisible('Motion canvas', 'Frame 2 motion frame');
     await f('Back to Design').press('Space');
     await f('Design canvas').waitFor();
+    await f('Select layer Frame 1').click();
+    const clipBefore = !!documentBeforeToolbar.layers.find(layer => layer.id === frames[0].id).clip;
+    await p.getByRole('switch', { name: 'Clip content', exact: true }).press('Space');
+    assert.equal((await saved()).design.layers.find(layer => layer.id === frames[0].id).clip, !clipBefore);
+    await f('Undo').click();
     assert.deepEqual((await saved()).design, documentBeforeToolbar);
-    console.log('responsive toolbar groups, keyboard workspace/inspector tabs, and shared zoom menus');
+    console.log('responsive toolbar groups, keyboard workspace/inspector tabs, shared zoom menus, and undoable clip switch');
 
     const missingProjectUrl = new URL(p.url());
     missingProjectUrl.hash = "/project/not-in-storage/design?frame=missing";

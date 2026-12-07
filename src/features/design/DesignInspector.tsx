@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import type { ReactNode } from 'react';
 import type { DesignLayer } from '../../domain/design/document';
 import { commonLayerValue } from '../../domain/design/selection';
@@ -76,7 +76,12 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
       </View>
       {allFrames && <View style={s.toggleRow}><Text style={s.label}>Clip content{mixed('clip') ? ' · Mixed' : ''}</Text>{multiple
         ? <View style={{ width: 108 }}><SegmentedControl label="Clip selected frames" disabled={disabled} value={mixed('clip') ? 'mixed' : layer.clip ? 'on' : 'off'} onChange={value => update({ clip: value === 'on' })} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} /></View>
-        : <Switch accessibilityLabel="Clip content" disabled={disabled} value={!!layer.clip} onValueChange={clip => update({ clip })} thumbColor="#FFFFFF" trackColor={{ false: t.color.divider, true: t.color.text }} />}</View>}
+        : <button type="button" role="switch" className="editor-switch" aria-label="Clip content" title="Clip content" aria-checked={!!layer.clip} disabled={disabled}
+            onClick={() => update({ clip: !layer.clip })}
+            onKeyDown={event => { if (event.code === 'Space') event.stopPropagation(); }}
+            onKeyUp={event => { if (event.code === 'Space') event.stopPropagation(); }}>
+            <span className="editor-switch-track" aria-hidden="true"><span /></span>
+          </button>}</View>}
     </InspectorSection>
     {layoutControls}
     {!multiple && layer.type === 'text' && <InspectorSection title="Typography">
