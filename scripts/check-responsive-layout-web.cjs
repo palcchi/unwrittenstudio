@@ -214,7 +214,7 @@ const geom = project => project.design.layers.map(layer => [layer.id, layer.x, l
     const prototypeBox = await p.locator('[data-prototype-layer="card-1"]').evaluate(el => ({ width: parseFloat(el.style.width), height: parseFloat(el.style.height) }));
     near(prototypeBox.width, at(project, 'card-1').width, 'prototype card width matches Design');
     near(prototypeBox.height, at(project, 'card-1').height, 'prototype card height matches Design');
-    await f('Close preview').click();
+    await p.getByRole('button', { name: 'Close preview', exact: true }).click();
     await p.getByRole('tab', { name: 'Open in Motion', exact: true }).press('Space');
     await f('Motion canvas').waitFor();
     const motionBox = await p.locator('[data-source-layer-id="card-1"]').evaluate(el => ({ width: parseFloat(el.style.width), height: parseFloat(el.style.height) }));
