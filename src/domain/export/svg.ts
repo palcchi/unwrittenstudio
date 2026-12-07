@@ -1,6 +1,7 @@
 import { aroundPivot, type Affine } from '../animation/affine';
 import type { DesignDocument, DesignLayer } from '../design/document';
-import { layerTextRuns } from '../design/text';
+import { layoutText } from '../design/text';
+import { imagePlacement, isUsableImage } from '../design/images';
 import type { Composition } from '../motion/composition';
 import { evaluateCompositionAtTime } from '../animation/evaluate';
 import type { Project } from '../project/project';
@@ -8,33 +9,29 @@ import type { Project } from '../project/project';
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (n: number) => Math.round(n * 100) / 100;
 
-function layerContentSvg(layer: DesignLayer, fitScale: number, fillOverride?: string, textOverride?: string) {
+function layerContentSvg(layer: DesignLayer, fitScale: number, fillOverride?: string, textOverride?: string, imageClipId = 'image-clip') {
   const { width, height } = layer;
   const fill = esc(fillOverride ?? layer.fill);
   const style = `fill="${fill}" stroke="${esc(layer.stroke)}" stroke-width="${num(layer.strokeWidth)}"`;
   const textScale = layer.renderAtFitScale ? 1 / fitScale : 1;
   let body: string;
   if (layer.type === 'text') {
-    const runs = layerTextRuns(layer, textOverride);
-    const blocks = runs.map(run => ({ ...run, size: run.fontSize * textScale, lines: run.text.split('\n') }));
-    const contentHeight = blocks.reduce((sum, run) => sum + run.size * 1.15 * run.lines.length, 0);
-    let top = (height - contentHeight) / 2;
+    const layout = layoutText(layer, { scale: textScale, textOverride });
+    const top = (height - layout.height) / 2;
     const anchor = layer.textAlign === 'right' ? 'end' : layer.textAlign === 'center' ? 'middle' : 'start';
     const x = anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0;
-    body = blocks.map(run => {
-      const text = run.lines.map(line => {
-        const y = top + run.size * 0.9;
-        top += run.size * 1.15;
-        return `<text x="${num(x)}" y="${num(y)}" font-size="${num(run.size)}" font-weight="${esc(run.fontWeight ?? '400')}" fill="${esc(fillOverride ?? run.fill)}" text-anchor="${anchor}">${esc(line)}</text>`;
-      }).join('');
-      return text;
-    }).join('');
+    body = layout.lines.map(line => `<text x="${num(x)}" y="${num(top + line.baseline)}" font-family="${esc(layout.fontFamily)}" font-size="${num(line.fontSize)}" font-weight="${esc(line.fontWeight)}" letter-spacing="${num(layout.letterSpacing)}" fill="${esc(fillOverride ?? line.fill)}" text-anchor="${anchor}" xml:space="preserve" style="white-space:pre">${esc(line.text)}</text>`).join('');
   } else {
     body = layer.type === 'group'
       ? (layer.strokeWidth > 0 ? `<rect width="${width}" height="${height}" rx="${num(layer.cornerRadius)}" fill="none" stroke="${esc(layer.stroke)}" stroke-width="${num(layer.strokeWidth)}"/>` : '')
       : layer.type === 'ellipse'
       ? `<ellipse cx="${width/2}" cy="${height/2}" rx="${width/2}" ry="${height/2}" ${style}/>`
       : `<rect width="${width}" height="${height}" rx="${num(layer.cornerRadius)}" ${style}/>`;
+    if (layer.type === 'image' && isUsableImage(layer.image)) {
+      const box = imagePlacement(layer.image, width, height);
+      body += `<defs><clipPath id="${imageClipId}"><rect width="${num(width)}" height="${num(height)}" rx="${num(layer.cornerRadius)}"/></clipPath></defs><g clip-path="url(#${imageClipId})"><image href="${esc(layer.image.src)}" x="${num(box.x)}" y="${num(box.y)}" width="${num(box.width)}" height="${num(box.height)}" preserveAspectRatio="none"/></g>`;
+      if (layer.strokeWidth) body += `<rect width="${num(width)}" height="${num(height)}" rx="${num(layer.cornerRadius)}" fill="none" stroke="${esc(layer.stroke)}" stroke-width="${num(layer.strokeWidth)}"/>`;
+    }
     if (layer.label) body += `<text x="${width/2}" y="${height/2}" text-anchor="middle" dominant-baseline="middle" font-size="${num((layer.labelFontSize ?? 16) * textScale)}" font-weight="${esc(layer.labelFontWeight ?? '600')}" fill="${esc(layer.labelFill ?? '#fff')}">${esc(layer.label)}</text>`;
   }
   return body;
@@ -77,11 +74,11 @@ function frameContentSvg(doc: DesignDocument, frame: DesignLayer, comp?: Composi
     if (active && tracked.has(layer.id) && !value) return '';
     const isFrame = layer.type === 'frame';
     const nextOwner = isFrame ? layer : owner;
-    const insideActive = isFrame ? layer.id === comp?.sourceFrameId : active;
+    const insideActive = active || layer.id === comp?.sourceFrameId;
     const matrix: Affine = value?.matrix ?? aroundPivot(layer.x, layer.y, layer.rotation,
       layer.scaleX, layer.scaleY, layer.width / 2, layer.height / 2);
     const path = new Set(ancestors).add(layer.id);
-    const own = layerContentSvg(layer, 672 / Math.max(1, nextOwner.width), value?.motion.fillOverride, value?.motion.textOverride);
+    const own = layerContentSvg(layer, 672 / Math.max(1, nextOwner.width), value?.motion.fillOverride, value?.motion.textOverride, `image-clip-${clipId++}`);
     let nested = renderChildren(layer, nextOwner, insideActive, path);
     if (isFrame && layer.clip && nested) {
       const id = `frame-clip-${clipId++}`;

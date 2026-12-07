@@ -1,7 +1,8 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { DesignLayer } from '../../domain/design/document';
 import { commonLayerValue } from '../../domain/design/selection';
+import { FONT_OPTIONS, textLetterSpacing, textLineHeight } from '../../domain/design/text';
 import { Text, TextInput } from '../../theme/typography';
 import { tokens as t } from '../../theme/tokens';
 import { ColorSwatch } from '../editor/ColorSwatch';
@@ -85,9 +86,22 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
     </InspectorSection>
     {layoutControls}
     {!multiple && layer.type === 'text' && <InspectorSection title="Typography">
-      <View style={s.font}><Text style={s.label}>Inter</Text><Text style={ui.subtle}>Aa</Text></View>
-      <View style={ui.fieldRow}><PropertyField label="Font size" icon="fontSize" value={layer.fontSize ?? 32} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => setText({ fontSize: Math.max(1, Number(text)) }, false)} />
+      <select aria-label="Font family" title="Font family" value={FONT_OPTIONS.some(font => font.value === layer.fontFamily) ? layer.fontFamily : 'Inter'} disabled={disabled}
+        style={selectStyle} onChange={event => update({ fontFamily: event.target.value })}>
+        {FONT_OPTIONS.map(font => <option key={font.value} value={font.value}>{font.label}</option>)}
+      </select>
+      <View style={ui.fieldRow}><PropertyField label="Font size" icon="fontSize" value={layer.fontSize ?? 32} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => setText({ fontSize: Math.max(1, Math.min(10_000, Number(text))) }, false)} />
         <PropertyField label="Font weight" icon="fontWeight" value={layer.fontWeight ?? '400'} numeric disabled={disabled} onFocus={begin} onBlur={end} onChange={text => setText({ fontWeight: String(Math.max(100, Math.min(900, Math.round(Number(text) / 100) * 100))) }, false)} /></View>
+      <View style={ui.fieldRow}>
+        <PropertyField label="Line height percent" icon="directionV" prefix="%" value={Math.round(textLineHeight(layer) * 100)} numeric disabled={disabled} onFocus={begin} onBlur={end}
+          onChange={text => update({ lineHeight: Math.max(0.5, Math.min(4, Number(text) / 100)) }, false)} />
+        <PropertyField label="Letter spacing" icon="distributeH" value={textLetterSpacing(layer)} numeric disabled={disabled} onFocus={begin} onBlur={end}
+          onChange={text => update({ letterSpacing: Math.max(-100, Math.min(1000, Number(text))) }, false)} />
+      </View>
+      <select aria-label="Text sizing" title="Text sizing" value={layer.textSizing ?? 'fixed'} disabled={disabled} style={selectStyle}
+        onChange={event => update({ textSizing: event.target.value as DesignLayer['textSizing'] })}>
+        <option value="fixed">Fixed size</option><option value="auto-width">Auto width</option><option value="auto-height">Auto height</option>
+      </select>
       <SegmentedControl disabled={disabled} label="Text alignment" value={layer.textAlign ?? 'left'} onChange={textAlign => !disabled && update({ textAlign })}
         options={[{ value: 'left', label: '', accessibilityLabel: 'Left', icon: 'textAlignLeft' }, { value: 'center', label: '', accessibilityLabel: 'Center', icon: 'textAlignCenter' }, { value: 'right', label: '', accessibilityLabel: 'Right', icon: 'textAlignRight' }]} />
       <TextInput accessibilityLabel="Text content" editable={!disabled} multiline value={layer.text ?? ''} onFocus={begin} onBlur={end}
@@ -110,6 +124,8 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
     </InspectorSection>
   </ScrollView>;
 }
+const selectStyle: CSSProperties = { width: '100%', minHeight: 36, padding: '6px 10px', border: '1px solid transparent', borderRadius: 8,
+  marginBottom: 8, background: t.color.field, color: t.color.text, font: 'inherit', fontSize: 13, outlineColor: t.color.accent };
 const s = StyleSheet.create({
   alignment: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   alignmentGroup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 3, borderRadius: 10, backgroundColor: t.color.field },

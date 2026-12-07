@@ -4,12 +4,12 @@ import { layoutManagedAxes } from './layout';
 
 type Instance = Extract<DesignComponent, { kind: 'instance' }>;
 const properties = ['name', 'x', 'y', 'width', 'height', 'rotation', 'scaleX', 'scaleY', 'opacity', 'visible', 'locked',
-  'fill', 'stroke', 'strokeWidth', 'cornerRadius', 'text', 'fontSize', 'fontWeight', 'textAlign', 'textRuns',
+  'fill', 'stroke', 'strokeWidth', 'cornerRadius', 'text', 'fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'letterSpacing', 'textSizing', 'textAlign', 'textRuns', 'textRunGap', 'image',
   'label', 'labelFontSize', 'labelFontWeight', 'labelFill', 'renderAtFitScale', 'motionEnabled', 'prototypeTargetId',
   'clip', 'autoLayout', 'layoutSizing'] as const satisfies readonly (keyof DesignLayer)[];
 type Property = typeof properties[number];
 const propertySet = new Set<string>(properties);
-const numeric = new Set<Property>(['x', 'y', 'width', 'height', 'rotation', 'scaleX', 'scaleY', 'opacity', 'strokeWidth', 'cornerRadius', 'fontSize', 'labelFontSize']);
+const numeric = new Set<Property>(['x', 'y', 'width', 'height', 'rotation', 'scaleX', 'scaleY', 'opacity', 'strokeWidth', 'cornerRadius', 'fontSize', 'lineHeight', 'letterSpacing', 'textRunGap', 'labelFontSize']);
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const copy = <T>(value: T): T => value === undefined ? value : JSON.parse(JSON.stringify(value)) as T;

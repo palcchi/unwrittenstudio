@@ -3,7 +3,7 @@
 // deleted sources orphan their motion layer (keyframes preserved); edited
 // source geometry only changes the *base* value, never animated overrides.
 import { createDesignDocument, createId, framesOf, type DesignDocument } from '../design/document';
-import { createComposition, type Composition } from '../motion/composition';
+import { compositionSources, createComposition, type Composition } from '../motion/composition';
 
 export type Project = {
   id: string; name: string; starred?: boolean; createdAt: number; updatedAt: number;
@@ -53,7 +53,7 @@ export function syncProject(p: Project): Project {
       if (compChanged) changed = true;
       return compChanged ? { ...comp, layers } : comp;
     }
-    const sourceLayers = p.design.layers.filter((l) => l.parentId === frame.id && l.motionEnabled !== false);
+    const sourceLayers = compositionSources(p.design, frame.id);
     const known = new Set(comp.layers.map((l) => l.sourceLayerId));
     const added = sourceLayers.filter((s) => !known.has(s.id)).map((s) => ({ id: createId('mlayer'), sourceLayerId: s.id, name: s.name, visible: s.visible, locked: false, orphaned: false, is3D: false, properties: [] as Composition['layers'][number]['properties'], parentId: null, anchorX: 0, anchorY: 0 }));
     if (added.length) changed = true;

@@ -7,6 +7,7 @@ import { deliverFile } from './files';
 import { formatTimecode } from '../../domain/timeline/time';
 import { EditorButton } from '../editor/EditorControls';
 import { Icon } from '../../theme/icons';
+import { embedExportFonts } from './fonts';
 
 type Props = { name: string; width: number; height: number; frame: (time: number) => string;
   duration?: number; frameRate?: number; time?: number; close: () => void };
@@ -25,7 +26,9 @@ export function ExportDialog({ name, width, height, frame, duration = 0, frameRa
     try {
       const base = safeFilename(name);
       if (format === 'svg') {
-        const result = await deliverFile(base + '.svg', frame(time), 'image/svg+xml');
+        const svg = await embedExportFonts(frame(time));
+        if (job.signal.aborted) return;
+        const result = await deliverFile(base + '.svg', svg, 'image/svg+xml');
         if (!job.signal.aborted) setMessage(result);
       } else {
         const { exportRaster } = await import('./raster');

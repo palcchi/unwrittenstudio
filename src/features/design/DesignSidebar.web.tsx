@@ -1,12 +1,13 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { Icon, type IconName } from "../../theme/icons";
 import type { DesignLayer } from "../../domain/design/document";
 import { pageLayers } from "../../domain/design/pages";
 import { tokens as t } from "../../theme/tokens";
 import type { SidebarProps } from "./DesignSidebar.types";
+import { layerState } from '../../domain/design/geometry';
 
 const iconFor = (l: DesignLayer): IconName =>
-  l.component ? "diamond" : l.type === "frame"
+  l.component ? "diamond" : l.type === 'group' ? 'group' : l.type === "frame"
     ? "frame"
     : l.type === "text"
       ? "text"
@@ -26,6 +27,14 @@ export function DesignSidebar(props: SidebarProps) {
   const [name, setName] = useState("");
   const cancelled = useRef(false);
   const drag = useRef({ x: 0, width: 0 });
+  const dragging = useRef<string[]>([]);
+  const [dropTarget, setDropTarget] = useState<{ id: string; position: 'before' | 'after' | 'inside' } | null>(null);
+  const dropPosition = (event: DragEvent<HTMLDivElement>, layer: DesignLayer) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const offset = (event.clientY - box.top) / box.height;
+    return (layer.type === 'frame' || layer.type === 'group') && offset > 0.25 && offset < 0.75 ? 'inside' as const
+      : offset < 0.5 ? 'before' as const : 'after' as const;
+  };
   const layers = pageLayers(props.doc, props.pageId);
   const query = search.trim().toLowerCase();
   const matching = new Set(
@@ -266,25 +275,56 @@ export function DesignSidebar(props: SidebarProps) {
               return (
                 <div
                   key={layer.id}
+                  data-layer-row={layer.id}
+                  data-drop-position={dropTarget?.id === layer.id ? dropTarget.position : undefined}
+                  draggable={!renaming && !layerState(props.doc, layer).locked}
+                  onDragStart={event => {
+                    const ids = props.selectedIds.includes(layer.id) ? props.selectedIds : [layer.id];
+                    if (ids.some(id => { const item = props.doc.layers.find(l => l.id === id); return !item || layerState(props.doc, item).locked; })) { event.preventDefault(); return; }
+                    dragging.current = ids;
+                    if (!props.selectedIds.includes(layer.id)) props.select(layer.id);
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('application/x-unwritten-layers', JSON.stringify(ids));
+                  }}
+                  onDragOver={event => {
+                    if (!dragging.current.length) return;
+                    const position = dropPosition(event, layer);
+                    if (!props.canDrop(dragging.current, layer.id, position)) { setDropTarget(null); return; }
+                    event.preventDefault(); event.dataTransfer.dropEffect = 'move';
+                    setDropTarget({ id: layer.id, position });
+                  }}
+                  onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null); }}
+                  onDrop={event => {
+                    const ids = dragging.current, position = dropPosition(event, layer);
+                    if (ids.length && props.canDrop(ids, layer.id, position)) {
+                      event.preventDefault(); event.stopPropagation(); props.drop(ids, layer.id, position);
+                      if (position === 'inside') setCollapsed(previous => { const next = new Set(previous); next.delete(layer.id); return next; });
+                    }
+                    dragging.current = []; setDropTarget(null);
+                  }}
+                  onDragEnd={() => { dragging.current = []; setDropTarget(null); }}
                   onMouseEnter={() => setHovered(layer.id)}
                   onMouseLeave={() => setHovered(null)}
                   onFocus={() => setHovered(layer.id)}
                   onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setHovered(null); }}
                   style={{
                     display: "flex",
+                    position: 'relative',
                     alignItems: "center",
                     gap: 6,
                     height: props.narrow ? 40 : 34,
                     margin: "0 8px",
                     borderRadius: 7,
                     padding: `0 4px 0 ${4 + depth * 16}px`,
-                    background: selected
+                    background: dropTarget?.id === layer.id && dropTarget.position === 'inside' ? t.color.accentSoft : selected
                       ? t.color.selected
                       : hovered === layer.id
                         ? t.color.hover
                         : "transparent",
                     boxSizing: "border-box",
                     opacity: layer.visible ? 1 : 0.5,
+                    boxShadow: dropTarget?.id === layer.id ? dropTarget.position === 'inside' ? `inset 0 0 0 1px ${t.color.accent}`
+                      : `inset 0 ${dropTarget.position === 'before' ? '2px' : '-2px'} ${t.color.accent}` : undefined,
                   }}
                 >
                   {children ? (

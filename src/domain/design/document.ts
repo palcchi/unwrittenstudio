@@ -23,7 +23,10 @@ export type DesignLayer = {
   visible: boolean; locked: boolean;
   fill: string; stroke: string; strokeWidth: number; cornerRadius: number;
   text?: string; fontSize?: number; fontWeight?: string;
+  fontFamily?: string; lineHeight?: number; letterSpacing?: number; textRunGap?: number;
+  textSizing?: 'fixed' | 'auto-width' | 'auto-height';
   textAlign?: 'left' | 'center' | 'right';
+  image?: { src: string; fit: 'cover' | 'contain'; positionX: number; positionY: number; naturalWidth: number; naturalHeight: number };
   textRuns?: { text: string; fontSize: number; fontWeight?: string; fill: string }[];
   label?: string; labelFontSize?: number; labelFontWeight?: string; labelFill?: string;
   renderAtFitScale?: boolean; motionEnabled?: boolean;

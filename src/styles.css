@@ -518,6 +518,26 @@ button:focus-visible,
   --toolbar-divider-margin: 3px;
 }
 
+.editor-notice {
+  position: absolute;
+  z-index: 20;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  width: max-content;
+  padding: 8px 12px;
+  color: #353539;
+  background: #fff;
+  border: 1px solid #e9e9ec;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px #0000000c;
+  font: 12px/18px Inter, sans-serif;
+}
+
 @media (max-width: 600px) {
   .editor-canvas-dock {
     --toolbar-control-width: 32px;

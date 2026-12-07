@@ -1,4 +1,5 @@
 import type { AutoLayout, DesignDocument, DesignLayer, LayoutSizing } from './document';
+import { measureTextLayer, textAutoSizes, textScaleForLayer } from './text';
 
 export type LayoutAxis = 'width' | 'height';
 export const MIN_LAYOUT_SIZE = 4;
@@ -44,17 +45,18 @@ export function layoutManagedAxes(doc: DesignDocument, layer: DesignLayer) {
   const position = layer.visible && !!getAutoLayout(parent);
   return {
     position,
-    width: layout?.width === 'hug' || (position && layer.layoutSizing?.width === 'fill' && canFillLayoutAxis(doc, layer, 'width')),
-    height: layout?.height === 'hug' || (position && layer.layoutSizing?.height === 'fill' && canFillLayoutAxis(doc, layer, 'height')),
+    width: (layer.type === 'text' && layer.textSizing === 'auto-width') || layout?.width === 'hug' || (position && layer.layoutSizing?.width === 'fill' && canFillLayoutAxis(doc, layer, 'width')),
+    height: textAutoSizes(layer) || layout?.height === 'hug' || (position && layer.layoutSizing?.height === 'fill' && canFillLayoutAxis(doc, layer, 'height')),
   };
 }
 
 /** Reflow one-dimensional stacks in local coordinates. Measure nested Hug
  * containers bottom-up, then allocate Fill dimensions from fixed parents.
  * Geometry is the persisted source of truth consumed by Motion and export.
- * No wrap, text measurement, transform flattening, or schema migration occurs. */
+ * Text uses injected font metrics and wraps after Fill width allocation. No
+ * transform flattening or schema migration occurs. */
 export function applyAutoLayout(doc: DesignDocument): DesignDocument {
-  if (!doc.layers.some(layer => getAutoLayout(layer))) return doc;
+  if (!doc.layers.some(layer => getAutoLayout(layer) || textAutoSizes(layer))) return doc;
   const source = new Map(doc.layers.map(layer => [layer.id, layer]));
   const current = new Map(source);
   const children = new Map<string, string[]>();
@@ -85,7 +87,8 @@ export function applyAutoLayout(doc: DesignDocument): DesignDocument {
     const cached = measured.get(id);
     if (cached) return cached;
     const layer = source.get(id)!;
-    const result = { width: size(layer.width), height: size(layer.height) };
+    const textSize = measureTextLayer(layer, textScaleForLayer(doc, layer));
+    const result = { width: size(textSize.width), height: size(textSize.height) };
     if (bad.has(id) || measuring.has(id) || depth > DEPTH_LIMIT || !layer.visible) return result;
     measuring.add(id);
     const items = visibleChildren(id).map(child => measure(child, depth + 1));
@@ -105,13 +108,14 @@ export function applyAutoLayout(doc: DesignDocument): DesignDocument {
     if (bad.has(id) || arranging.has(id) || depth > DEPTH_LIMIT || !layer.visible) return;
     arranging.add(id);
     const natural = measure(id), originalLayout = getAutoLayout(layer);
-    const width = size(forced.width ?? natural.width), height = size(forced.height ?? natural.height);
+    const textSize = measureTextLayer(layer, textScaleForLayer(doc, layer), forced.width);
+    let width = size(forced.width ?? natural.width), height = size(forced.height ?? (textAutoSizes(layer) ? textSize.height : natural.height));
     const layout = originalLayout ? {
       ...originalLayout,
       width: forced.width !== undefined ? 'fixed' as const : originalLayout.width,
       height: forced.height !== undefined ? 'fixed' as const : originalLayout.height,
     } : undefined;
-    if (layout || managed || forced.width !== undefined || forced.height !== undefined) patch(id, { width, height, ...(layout && !sameLayout(layer.autoLayout, layout) ? { autoLayout: layout } : {}) });
+    if (layout || managed || textAutoSizes(layer) || forced.width !== undefined || forced.height !== undefined) patch(id, { width, height, ...(layout && !sameLayout(layer.autoLayout, layout) ? { autoLayout: layout } : {}) });
     const ids = visibleChildren(id);
     if (!layout) {
       for (const child of ids) arrange(child, {}, false, depth + 1);
@@ -120,7 +124,7 @@ export function applyAutoLayout(doc: DesignDocument): DesignDocument {
     const horizontal = layout.direction === 'horizontal';
     const main: LayoutAxis = horizontal ? 'width' : 'height', cross: LayoutAxis = horizontal ? 'height' : 'width';
     const padding = layout.padding;
-    const innerWidth = Math.max(0, width - padding.left - padding.right), innerHeight = Math.max(0, height - padding.top - padding.bottom);
+    let innerWidth = Math.max(0, width - padding.left - padding.right), innerHeight = Math.max(0, height - padding.top - padding.bottom);
     const innerMain = horizontal ? innerWidth : innerHeight;
     const fill = new Map(ids.map(childId => {
       const child = current.get(childId)!;
@@ -134,15 +138,35 @@ export function applyAutoLayout(doc: DesignDocument): DesignDocument {
       return [childId, sizing] as const;
     }));
     const filling = ids.filter(child => fill.get(child)![main] === 'fill');
-    const fixedMain = ids.filter(child => fill.get(child)![main] !== 'fill').reduce((sum, child) => sum + measure(child)[main], 0);
+    // Resolve the available width before measuring wrapped text height. This
+    // also lets a nested Hug container report its final size to its parent.
+    for (const childId of ids.filter(child => fill.get(child)![main] !== 'fill')) {
+      const assigned: Partial<Record<LayoutAxis, number>> = {};
+      if (fill.get(childId)![cross] === 'fill') assigned[cross] = horizontal ? innerHeight : innerWidth;
+      arrange(childId, assigned, true, depth + 1);
+    }
+    const fixedMain = ids.filter(child => fill.get(child)![main] !== 'fill').reduce((sum, child) => sum + current.get(child)![main], 0);
     const share = size((innerMain - layout.gap * Math.max(0, ids.length - 1) - fixedMain) / Math.max(1, filling.length));
-    for (const childId of ids) {
+    for (const childId of filling) {
       const sizing = fill.get(childId)!;
       const assigned: Partial<Record<LayoutAxis, number>> = {};
       if (sizing[main] === 'fill') assigned[main] = share;
       if (sizing[cross] === 'fill') assigned[cross] = horizontal ? innerHeight : innerWidth;
       arrange(childId, assigned, true, depth + 1);
     }
+    // Wrapped text may be taller than its original saved box. Update Hug from
+    // the arranged children in this same transaction, then align and position.
+    const arranged = ids.map(childId => current.get(childId)!);
+    const gap = layout.gap * Math.max(0, arranged.length - 1);
+    if (layout.width === 'hug') width = size(padding.left + padding.right + (horizontal
+      ? arranged.reduce((sum, child) => sum + child.width, 0) + gap
+      : arranged.reduce((max, child) => Math.max(max, child.width), 0)));
+    if (layout.height === 'hug') height = size(padding.top + padding.bottom + (horizontal
+      ? arranged.reduce((max, child) => Math.max(max, child.height), 0)
+      : arranged.reduce((sum, child) => sum + child.height, 0) + gap));
+    patch(id, { width, height });
+    innerWidth = Math.max(0, width - padding.left - padding.right);
+    innerHeight = Math.max(0, height - padding.top - padding.bottom);
     let cursor = horizontal ? padding.left : padding.top;
     for (const childId of ids) {
       const child = current.get(childId)!;

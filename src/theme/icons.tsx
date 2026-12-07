@@ -38,6 +38,8 @@ const paths = {
   skipBack: 'M5 5v14 M19 5l-10 7 10 7z', skipFwd: 'M19 5v14 M5 5l10 7-10 7z',
   clock: 'M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0 M12 6v6l4 2',
   layers: 'M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5',
+  group: 'M7 3H3v4 M17 3h4v4 M3 17v4h4 M21 17v4h-4 M7 7h6v6H7z M11 11h6v6h-6',
+  ungroup: 'M3 3h7v7H3z M14 14h7v7h-7z M14 7h5V2 M19 7l-6 6 M10 17H5v5 M5 17l6-6',
   layout: 'M3 4h18v16H3z M9 4v16', grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   list: 'M9 5h12 M9 12h12 M9 19h12 M3 5h1 M3 12h1 M3 19h1',
   dots: 'M5 12h.01 M12 12h.01 M19 12h.01', sync: 'M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M21 21v-5h-5',
