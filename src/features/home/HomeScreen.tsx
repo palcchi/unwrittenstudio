@@ -1,375 +1,98 @@
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Text, TextInput } from '../../theme/typography';
+import { useMemo, useRef, useState } from 'react';
 import type { Project } from '../../domain/project/project';
-import { framesOf } from '../../domain/design/document';
-import { tokens as t } from '../../theme/tokens';
-import { Icon, type IconName } from '../../theme/icons';
+import { framesOf, type DesignLayer } from '../../domain/design/document';
 import { projectsToJson } from '../../domain/export/svg';
 import { deliverFile, pickProjectJson } from '../export/files';
+import './home.css';
 
-type Props = { projects: Project[]; onOpen: (id: string) => void; onCreate: () => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void; onRename: (id: string, name: string) => void; onStar: (id: string) => void; onImport: (incoming: unknown) => number };
-type Nav = 'recents' | 'starred' | 'all';
+type Props = { projects: Project[]; onOpen: (id: string) => void; onCreate: () => void; onDemo?: () => void; onDuplicate: (id: string) => void; onDelete: (id: string) => void; onRename: (id: string, name: string) => void; onStar: (id: string) => void; onImport: (incoming: unknown) => number };
+type Nav = 'recents' | 'all' | 'starred';
 type Sort = 'edited' | 'name';
-type ViewMode = 'grid' | 'list';
-
-const editedLabel = (ts: number) => {
-  const mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
-  if (mins < 60) return 'Edited just now';
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `Edited ${hours}h ago`;
-  if (hours < 48) return 'Edited yesterday';
-  const days = Math.round(hours / 24);
+type Display = 'grid' | 'list';
+const relative = (time: number) => {
+  const days = Math.floor(Math.max(0, Date.now() - time) / 86400000);
+  if (!days) return 'Edited today';
+  if (days === 1) return 'Edited yesterday';
   if (days < 7) return `Edited ${days} days ago`;
-  return 'Edited ' + new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return 'Edited ' + new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
-
-const NAV: { key: Nav; label: string; icon: IconName }[] = [
-  { key: 'recents', label: 'Recents', icon: 'clock' },
-  { key: 'all', label: 'All projects', icon: 'layers' },
-  { key: 'starred', label: 'Starred', icon: 'star' },
+const navItems: { key: Nav; title: string; symbol: string }[] = [
+  { key: 'recents', title: 'Recents', symbol: '◷' },
+  { key: 'all', title: 'All projects', symbol: '▦' },
+  { key: 'starred', title: 'Starred', symbol: '☆' },
 ];
-
-// Figma project previews sit on a neutral gray surround (#E5E5E5 in 4:10);
-// the frame artwork itself carries any color, so cards stay grayscale.
-const THUMB_TINTS = ['#EFEFEF', '#EFEFEF', '#EFEFEF'] as const;
-
-export function HomeScreen({ projects, onOpen, onCreate, onDuplicate, onDelete, onRename, onImport, onStar }: Props) {
-  const { width } = useWindowDimensions();
-  const narrow = width < 900;
-  const [query, setQuery] = useState('');
+function Illustration({ project }: { project: Project }) {
+  const frame = framesOf(project.design)[0];
+  if (!frame) return <div className="uw-empty-art"><span>+</span><small>Empty canvas</small></div>;
+  const child = project.design.layers.filter(l => l.parentId === frame.id && l.visible).slice(0, 28);
+  const sx = Math.max(1, frame.width), sy = Math.max(1, frame.height);
+  const layerStyle = (l: DesignLayer): React.CSSProperties => ({
+    position: 'absolute', left: `${l.x / sx * 100}%`, top: `${l.y / sy * 100}%`,
+    width: `${Math.max(.3, l.width / sx * 100)}%`, height: `${Math.max(.3, l.height / sy * 100)}%`,
+    background: l.type === 'text' ? 'transparent' : l.image ? `url("${l.image.src}") center / cover` : l.fill,
+    opacity: l.opacity, borderRadius: l.type === 'ellipse' ? '50%' : l.cornerRadius ? `${Math.min(20, l.cornerRadius / sx * 100)}%` : undefined,
+    transform: l.rotation ? `rotate(${l.rotation}deg)` : undefined, overflow: 'hidden',
+  });
+  return <div className="uw-preview-stage"><div className="uw-preview-frame" style={{ aspectRatio: `${sx} / ${sy}`, background: frame.fill }}>
+    {child.map(layer => <div key={layer.id} style={layerStyle(layer)}>
+      {layer.type === 'text' ? <span style={{ color: layer.fill, fontWeight: layer.fontWeight ?? 600, fontSize: 'clamp(5px, 1.05vw, 13px)', lineHeight: 1.08, whiteSpace: 'pre-line', display: 'block', textAlign: layer.textAlign ?? 'left' }}>{layer.text}</span> : layer.label ? <span className="uw-thumb-label">{layer.label}</span> : null}
+    </div>)}
+  </div></div>;
+}
+export function HomeScreen({ projects, onOpen, onCreate, onDemo, onDuplicate, onDelete, onRename, onStar, onImport }: Props) {
   const [nav, setNav] = useState<Nav>('recents');
+  const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('edited');
-  const [view, setView] = useState<ViewMode>('grid');
-  const [menuId, setMenuId] = useState<string | null>(null);
+  const [display, setDisplay] = useState<Display>('grid');
+  const [menu, setMenu] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const shown = useMemo(() => {
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const base = projects.filter((p) => (nav !== 'starred' || p.starred) && (q ? p.name.toLowerCase().includes(q) : true));
-    const sorted = [...base].sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt - a.updatedAt));
-    if (nav === 'recents') return sorted.slice(0, 8);
-    return sorted;
-  }, [projects, query, sort, nav]);
-
-  const startRename = (p: Project) => { setDraft(p.name); setRenaming(p.id); setMenuId(null); };
-  const commitRename = (p: Project) => { onRename(p.id, draft.trim() || p.name); setRenaming(null); };
-  const title = NAV.find(item => item.key === nav)?.label;
-  const confirmTarget = projects.find((p) => p.id === confirmDeleteId) ?? null;
-  const askDelete = (id: string) => { setMenuId(null); setConfirmDeleteId(id); };
-  const doImport = async () => {
+    const ps = projects.filter(p => (nav !== 'starred' || p.starred) && p.name.toLowerCase().includes(q));
+    ps.sort((a,b) => sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt - a.updatedAt);
+    return nav === 'recents' ? ps.slice(0, 12) : ps;
+  }, [projects, nav, query, sort]);
+  const rename = (p: Project) => { onRename(p.id, draft.trim() || p.name); setRenaming(null); };
+  const importProjects = async () => {
     try {
-      const text = await pickProjectJson();
-      if (text === null) return;
-      const data = JSON.parse(text);
-      const count = onImport(Array.isArray(data) ? data : data?.projects);
-      setNotice(count ? `Imported ${count} project(s).` : 'No usable projects in this file.');
-    } catch { setNotice('Could not import this project file.'); }
+      const data = await pickProjectJson();
+      if (data === null) return;
+      const json = JSON.parse(data);
+      const count = onImport(Array.isArray(json) ? json : json?.projects);
+      setMessage(count ? `${count} project${count === 1 ? '' : 's'} imported` : 'No usable projects found in the file.');
+    } catch { setMessage('Unable to import this file.'); }
   };
-  const doExportAll = async () => {
-    try { setNotice(await deliverFile('unwritten-projects.json', projectsToJson(projects), 'application/json')); }
-    catch { setNotice('Could not export these projects.'); }
+  const backup = async () => {
+    try { setMessage(await deliverFile('unwritten-projects.json', projectsToJson(projects), 'application/json')); }
+    catch { setMessage('Unable to create backup.'); }
   };
-
-  return (
-    <View style={s.root}>
-      {!narrow && (
-        <View style={s.side}>
-          <View>
-            <Text style={s.logo}>UNWRITTEN</Text>
-            <Text style={s.logoSub}>STUDIO</Text>
-          </View>
-          <View style={s.navCol}>
-            {NAV.map((n) => {
-              const on = nav === n.key;
-              return (
-                <Pressable key={n.key} onPress={() => setNav(n.key)} style={[s.navItem, on && s.navOn]} accessibilityRole="button" accessibilityLabel={n.label}>
-                  <Icon name={n.icon} size={17} color={on ? t.color.text : t.color.textSecondary} />
-                  <Text style={[s.navText, on && s.navTextOn]}>{n.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={s.divider} />
-          <View style={s.wsLabelRow}><Text style={s.wsLabel}>Workspace</Text></View>
-          <View style={s.wsRow}>
-            <View style={s.avatar}><Text style={s.avatarText}>U</Text></View>
-            <Text style={s.wsName}>Unwritten Studio</Text>
-
-          </View>
-          {projects.slice(0, 2).map((p) => (
-            <Pressable key={p.id} onPress={() => onOpen(p.id)} style={s.wsProj}>
-              <Icon name="draft" size={15} />
-              <Text style={s.wsProjText} numberOfLines={1}>{p.name}</Text>
-            </Pressable>
-          ))}
-          <View style={{ flex: 1 }} />
-          <View style={s.divider} />
-          <View style={s.profileRow}><View style={s.avatar}><Text style={s.avatarText}>U</Text></View><Text style={s.profileText}>Local workspace</Text></View>
-        </View>
-      )}
-      <View style={s.main}>
-        <View style={[s.header, narrow && { height: 'auto', flexDirection: 'column', alignItems: 'stretch', padding: 16, gap: 12 }]}>
-          <Text style={s.headerTitle}>{title}</Text>
-          <View style={[s.headerActions, narrow && { flex: 0, flexBasis: 'auto', justifyContent: 'flex-start', flexWrap: 'wrap', gap: 6 }]}>
-            <Pressable onPress={doImport} style={s.importBtn} accessibilityRole="button" accessibilityLabel="Import Project">
-              <Text style={s.importText}>Import</Text>
-            </Pressable>
-            <Pressable onPress={doExportAll} style={s.importBtn} accessibilityRole="button" accessibilityLabel="Export all projects as JSON">
-              <Text style={s.importText}>Backup</Text>
-            </Pressable>
-            <Pressable onPress={onCreate} style={s.newBtn} accessibilityRole="button" accessibilityLabel="New project">
-              <Icon name="plus" size={13} color="#fff" /><Text style={s.newText}>New project</Text>
-            </Pressable>
-          </View>
-        </View>
-        <View style={s.headerDivider} />
-        {notice && (
-          <View style={s.notice} accessibilityRole="alert">
-            <Text style={s.noticeText}>{notice}</Text>
-            <Pressable onPress={() => setNotice(null)} accessibilityLabel="Dismiss message"><Text style={s.noticeDismiss}>Dismiss</Text></Pressable>
-          </View>
-        )}
-        {confirmTarget && (
-          <View style={s.confirm} accessibilityRole="alert">
-            <Text style={s.confirmText}>Delete “{confirmTarget.name}”? This removes the local project, its design frames and all motion keyframes. This cannot be undone.</Text>
-            <Pressable onPress={() => { onDelete(confirmTarget.id); setConfirmDeleteId(null); }} style={s.confirmDelete} accessibilityRole="button" accessibilityLabel={`Confirm delete ${confirmTarget.name}`}><Text style={s.confirmDeleteText}>Delete project</Text></Pressable>
-            <Pressable onPress={() => setConfirmDeleteId(null)} style={s.confirmCancel} accessibilityRole="button" accessibilityLabel="Cancel delete"><Text style={s.confirmCancelText}>Cancel</Text></Pressable>
-          </View>
-        )}
-        <ScrollView contentContainerStyle={[s.scroll, narrow && { paddingHorizontal: 16, paddingTop: 12 }]} showsVerticalScrollIndicator={false}>
-           {narrow && <View style={[s.toolbar, { marginBottom: 12 }]}>{NAV.map(item => <Pressable key={item.key} accessibilityRole="tab" accessibilityState={{ selected: nav === item.key }} onPress={() => setNav(item.key)} style={[s.drop, nav === item.key && s.viewOn]}><Text style={[s.dropText, nav === item.key && { color: t.color.text }]}>{item.label}</Text></Pressable>)}</View>}
-          <View style={[s.toolbar, { flexWrap: 'wrap', gap: 8 }]}>
-            <View style={[s.mainSearch, { flex: 1, minWidth: 120 }]}>
-              <Icon name="search" size={15} />
-              <TextInput value={query} onChangeText={setQuery} placeholder="Search projects" placeholderTextColor={t.color.textMuted} style={s.searchInput} accessibilityLabel="Search projects" />
-            </View>
-            <Pressable onPress={() => setSort(sort === 'edited' ? 'name' : 'edited')} style={s.drop} accessibilityLabel="Sort projects"><Text style={s.dropText}>{sort === 'edited' ? 'Last edited' : 'Name'}</Text><Icon name="chevD" size={11} color={t.color.textSecondary} /></Pressable>
-            <View style={s.viewToggle}>
-              <Pressable onPress={() => setView('grid')} style={[s.viewBtn, view === 'grid' && s.viewOn]} accessibilityLabel="Grid view"><Icon name="grid" size={13} color={view === 'grid' ? t.color.text : t.color.text} /></Pressable>
-              <Pressable onPress={() => setView('list')} style={[s.viewBtn, view === 'list' && s.viewOn]} accessibilityLabel="List view"><Icon name="list" size={13} color={view === 'list' ? t.color.text : t.color.text} /></Pressable>
-            </View>
-          </View>
-          <View style={s.sectionRow}><Text style={s.sectionCount}>{shown.length} project{shown.length === 1 ? '' : 's'}</Text></View>
-          {shown.length === 0 && (
-            <Text style={s.empty}>{query ? 'No projects match this search.' : nav === 'starred' ? 'Star a project from its options menu.' : 'No projects yet. Create one to start designing.'}</Text>
-          )}
-          {shown.length > 0 && view === 'grid' && (
-            <View style={s.grid}>
-              {shown.map((p, i) => (
-                <ProjectCard key={p.id} p={p} tint={THUMB_TINTS[i % THUMB_TINTS.length]} menuOpen={menuId === p.id} renaming={renaming === p.id} draft={draft} setDraft={setDraft} onOpen={() => onOpen(p.id)} onMenu={() => setMenuId(menuId === p.id ? null : p.id)} onStar={() => { onStar(p.id); setMenuId(null); }} onRenameStart={() => startRename(p)} onRenameCommit={() => commitRename(p)} onDuplicate={() => { onDuplicate(p.id); setMenuId(null); }} onDelete={() => askDelete(p.id)} />
-              ))}
-            </View>
-          )}
-          {shown.length > 0 && view === 'list' && (
-            <View>
-              {shown.map((p) => {
-                const frames = framesOf(p.design);
-                return (
-                  <View key={p.id}>
-                    <View style={s.row}>
-                      <Pressable onPress={() => onOpen(p.id)} style={s.rowMain}>
-                        <View style={s.rowThumb}><RowMini p={p} /></View>
-                        <View style={{ flex: 1 }}>
-                          {renaming === p.id
-                            ? <TextInput autoFocus value={draft} onChangeText={setDraft} onBlur={() => commitRename(p)} onSubmitEditing={() => commitRename(p)} style={s.rename} />
-                            : <Text style={s.rowName}>{p.name}</Text>}
-                          <Text style={s.rowMeta}>{frames.length} frame{frames.length === 1 ? '' : 's'} · {p.compositions.length} comp{p.compositions.length === 1 ? '' : 's'} · {editedLabel(p.updatedAt)}</Text>
-                        </View>
-                      </Pressable>
-                      <Pressable onPress={() => setMenuId(menuId === p.id ? null : p.id)} style={s.rowMenuBtn} accessibilityLabel={`Project options for ${p.name}`}><Icon name="dots" size={14} color={t.color.textSecondary} /></Pressable>
-                    </View>
-                    {menuId === p.id && <View style={s.menu}>
-                      <Pressable onPress={() => { onOpen(p.id); setMenuId(null); }}><Text style={s.menuItem}>Open</Text></Pressable>
-                      <Pressable onPress={() => { onStar(p.id); setMenuId(null); }}><Text style={s.menuItem}>{p.starred ? 'Remove star' : 'Star project'}</Text></Pressable>
-                      <Pressable onPress={() => startRename(p)}><Text style={s.menuItem}>Rename</Text></Pressable>
-                      <Pressable onPress={() => { onDuplicate(p.id); setMenuId(null); }}><Text style={s.menuItem}>Duplicate</Text></Pressable>
-                      <Pressable onPress={() => askDelete(p.id)}><Text style={[s.menuItem, { color: t.color.danger }]}>Delete…</Text></Pressable>
-                    </View>}
-                  </View>
-                );
-              })}
-            </View>
-          )}
-        </ScrollView>
-      </View>
-    </View>
-  );
+  return <div className="uw-home">
+    <aside className="uw-home-aside">
+      <div className="uw-brand"><div className="uw-brand-mark">u<span>.</span></div><div className="uw-brand-words">unwritten <span>studio</span></div></div>
+      <div className="uw-aside-caption">WORKSPACE</div>
+      <nav className="uw-side-nav" aria-label="Project navigation">{navItems.map(item =>
+        <button key={item.key} type="button" className={nav === item.key ? 'uw-nav-link active' : 'uw-nav-link'} onClick={() => setNav(item.key)} aria-current={nav === item.key ? 'page' : undefined}><span className="uw-nav-symbol" aria-hidden>{item.symbol}</span>{item.title}<span className="uw-nav-count">{item.key === 'starred' ? projects.filter(p => p.starred).length : projects.length}</span></button>
+      )}</nav>
+      <div className="uw-aside-bottom"><div className="uw-aside-note"><span className="uw-status-dot" /> Saved on this device</div><div className="uw-aside-foot">Design and motion, together.</div></div>
+    </aside>
+    <main className="uw-home-main">
+      <header className="uw-home-top"><div className="uw-mobile-brand">unwritten <span>studio</span></div><div className="uw-top-location">Workspace <span>/</span> {navItems.find(x => x.key === nav)?.title}</div><div className="uw-top-actions"><button className="uw-quiet-action" onClick={importProjects} aria-label="Import Project">↥ <span>Import</span></button><button className="uw-quiet-action" onClick={backup} aria-label="Export all projects as JSON">↧ <span>Backup</span></button><button className="uw-primary-action" onClick={onCreate} aria-label="New project"><span aria-hidden>＋</span> New project</button></div></header>
+      <div className="uw-home-scroll"><div className="uw-home-content">
+        <div className="uw-hero"><div><div className="uw-kicker"><span className="uw-kicker-line" /> YOUR CREATIVE SPACE</div><h1>{nav === 'starred' ? 'Your favorites.' : nav === 'all' ? 'All your work.' : 'Make something remarkable.'}</h1><p>One place to design, animate, and bring your ideas to life.</p><div className="uw-hero-actions"><button onClick={onCreate} className="uw-hero-primary">Start designing <span aria-hidden>↗</span></button>{onDemo && <button onClick={onDemo} className="uw-hero-secondary">Explore sample project <span aria-hidden>→</span></button>}</div></div><div className="uw-hero-art" aria-hidden><div className="uw-orbit orbit-one" /><div className="uw-orbit orbit-two" /><div className="uw-hero-core">U</div><div className="uw-hero-spark">✳</div><div className="uw-hero-dot" /></div></div>
+        <section className="uw-project-section"><div className="uw-project-heading"><div><div className="uw-eyebrow">YOUR LIBRARY</div><h2>{nav === 'recents' ? 'Recent projects' : nav === 'starred' ? 'Starred projects' : 'All projects'} <span>{visible.length}</span></h2></div><div className="uw-project-controls"><label className="uw-search"><span aria-hidden>⌕</span><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects" /></label><button className="uw-sort" aria-label="Sort projects" onClick={() => setSort(sort === 'edited' ? 'name' : 'edited')}>{sort === 'edited' ? 'Last edited' : 'Name'} <span>⌄</span></button><div className="uw-view-toggle"><button aria-label="Grid view" aria-pressed={display === 'grid'} onClick={() => setDisplay('grid')}>▦</button><button aria-label="List view" aria-pressed={display === 'list'} onClick={() => setDisplay('list')}>☰</button></div></div></div>
+        <div className="uw-mobile-tabs">{navItems.map(x => <button key={x.key} className={nav === x.key ? 'active' : ''} onClick={() => setNav(x.key)}>{x.title}</button>)}</div>
+        {!visible.length ? <div className="uw-empty"><div className="uw-empty-symbol">✳</div><h3>{query ? 'No matching projects' : nav === 'starred' ? 'Your favorites live here.' : 'A blank canvas is a beginning.'}</h3><p>{query ? 'Try another search.' : nav === 'starred' ? 'Star a project from its options menu.' : 'Create your first project, or open the sample to explore the editor.'}</p>{!query && nav !== 'starred' && <button className="uw-primary-action" onClick={onCreate}>＋ New project</button>}</div> : <div className={display === 'grid' ? 'uw-project-grid' : 'uw-project-list'}>
+          {visible.map(p => <article key={p.id} className="uw-project-card"><button className="uw-card-preview" onClick={() => onOpen(p.id)} aria-label={`Open ${p.name}`}><Illustration project={p} /><span className="uw-card-open">Open project ↗</span></button><div className="uw-card-details"><div className="uw-card-heading">{renaming === p.id ? <input className="uw-card-rename" autoFocus value={draft} onChange={e => setDraft(e.target.value)} onBlur={() => rename(p)} onKeyDown={e => { if (e.key === 'Enter') rename(p); if (e.key === 'Escape') setRenaming(null); }} /> : <button onClick={() => onOpen(p.id)} className="uw-card-title">{p.name}</button>}<button className="uw-card-more" aria-label={`Project options for ${p.name}`} aria-expanded={menu === p.id} onClick={() => setMenu(menu === p.id ? null : p.id)}>•••</button></div><div className="uw-card-meta"><span>{framesOf(p.design).length} frames · {p.compositions.length} motion</span><span>{relative(p.updatedAt)}</span></div></div>{menu === p.id && <div className="uw-card-menu"><button onClick={() => { onOpen(p.id); setMenu(null); }}>Open</button><button onClick={() => { onStar(p.id); setMenu(null); }}>{p.starred ? 'Remove star' : 'Star project'}</button><button onClick={() => { setDraft(p.name); setRenaming(p.id); setMenu(null); }}>Rename</button><button onClick={() => { onDuplicate(p.id); setMenu(null); }}>Duplicate</button><button className="danger" onClick={() => { setDeleteId(p.id); setMenu(null); }}>Delete…</button></div>}</article>)}
+        </div>}
+        </section><footer className="uw-home-footer"><span>UNWRITTEN STUDIO</span><span>Made for the space between design and motion.</span></footer>
+      </div></div>
+    </main>
+    {message && <div className="uw-home-toast" role="alert">{message}<button onClick={() => setMessage('')} aria-label="Dismiss message">×</button></div>}
+    {deleteId && <div className="uw-modal-overlay" role="presentation"><div className="uw-delete-modal" role="dialog" aria-modal="true" aria-labelledby="uw-delete-title"><div className="uw-delete-icon">!</div><h3 id="uw-delete-title">Delete this project?</h3><p>This permanently removes its design frames and motion keyframes from this device. This cannot be undone.</p><div><button onClick={() => setDeleteId(null)}>Cancel</button><button className="uw-danger-button" aria-label={`Confirm delete ${projects.find(p => p.id === deleteId)?.name}`} onClick={() => { onDelete(deleteId); setDeleteId(null); }}>Delete project</button></div></div></div>}
+    <input type="file" ref={fileRef} hidden />
+  </div>;
 }
-
-function ProjectCard({ p, tint, menuOpen, renaming, draft, setDraft, onOpen, onMenu, onStar, onRenameStart, onRenameCommit, onDuplicate, onDelete }: { p: Project; tint: string; menuOpen: boolean; renaming: boolean; draft: string; setDraft: (v: string) => void; onOpen: () => void; onMenu: () => void; onStar: () => void; onRenameStart: () => void; onRenameCommit: () => void; onDuplicate: () => void; onDelete: () => void }) {
-  const frames = framesOf(p.design);
-  const motionCount = p.compositions.length;
-  return (
-    <View style={s.card}>
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${p.name}`} style={[s.preview, { backgroundColor: tint }]}>
-        <View style={s.thumbCanvas}>{frames.slice(0, 1).map((f) => (
-          <View key={f.id} style={[s.thumbInner, { backgroundColor: f.fill }]}>
-            {p.design.layers.filter((l) => l.parentId === f.id && l.visible).slice(0, 6).map((l) => (
-              <View key={l.id} style={{ position: 'absolute', left: `${(l.x / f.width) * 100}%`, top: `${(l.y / f.height) * 100}%`, width: `${Math.max(6, (l.width / f.width) * 100)}%`, height: `${Math.max(6, (l.height / f.height) * 100)}%`, backgroundColor: l.type === 'text' ? 'transparent' : l.fill, borderRadius: l.type === 'ellipse' ? 99 : 2 }}>
-                {l.type === 'text' && <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '800', color: l.fill }}>{l.text?.split('\n')[0]}</Text>}
-              </View>
-            ))}
-          </View>
-        ))}{frames.length === 0 && <Text style={s.muted}>Empty canvas</Text>}</View>
-      </Pressable>
-      <View style={s.info}>
-        <View style={s.infoTop}>
-          <View style={{ flex: 1 }}>
-            {renaming
-              ? <TextInput autoFocus value={draft} onChangeText={setDraft} onBlur={onRenameCommit} onSubmitEditing={onRenameCommit} style={s.rename} />
-              : <Text onPress={onOpen} style={s.name} numberOfLines={1}>{p.name}</Text>}
-          </View>
-          <Pressable onPress={onMenu} style={s.menuBtn} accessibilityLabel={`Project options for ${p.name}`}><Icon name="dots" size={14} color={t.color.textSecondary} /></Pressable>
-        </View>
-        <Text style={s.cardMeta}>Design · Motion {motionCount} · {editedLabel(p.updatedAt)}</Text>
-      </View>
-      {menuOpen && (
-        <View style={s.menu}>
-          <Pressable onPress={onOpen}><Text style={s.menuItem}>Open</Text></Pressable>
-          <Pressable onPress={onStar}><Text style={s.menuItem}>{p.starred ? 'Remove star' : 'Star project'}</Text></Pressable>
-          <Pressable onPress={onRenameStart}><Text style={s.menuItem}>Rename</Text></Pressable>
-          <Pressable onPress={onDuplicate}><Text style={s.menuItem}>Duplicate</Text></Pressable>
-          <Pressable onPress={onDelete}><Text style={[s.menuItem, { color: t.color.danger }]}>Delete…</Text></Pressable>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function RowMini({ p }: { p: Project }) {
-  const frames = framesOf(p.design);
-  const f = frames[0];
-  if (!f) return <Text style={s.muted}>—</Text>;
-  return (
-    <View style={[s.rowThumbInner, { backgroundColor: f.fill }]}>
-      {p.design.layers.filter((l) => l.parentId === f.id && l.visible).slice(0, 4).map((l) => (
-        <View key={l.id} style={{ position: 'absolute', left: `${(l.x / f.width) * 100}%`, top: `${(l.y / f.height) * 100}%`, width: `${Math.max(8, (l.width / f.width) * 100)}%`, height: `${Math.max(10, (l.height / f.height) * 100)}%`, backgroundColor: l.type === 'text' ? 'transparent' : l.fill, borderRadius: l.type === 'ellipse' ? 99 : 2 }} />
-      ))}
-    </View>
-  );
-}
-
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: t.color.panel, flexDirection: 'row' },
-  side: { width: 240, backgroundColor: t.color.sidebar, borderRightWidth: 1, borderColor: t.color.divider, paddingHorizontal: 16, paddingTop: 24, paddingBottom: 16 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mark: { width: 24, height: 24, borderRadius: 8, backgroundColor: t.color.brand },
-  brandChevron: { fontSize: 14, lineHeight: 20, color: t.color.textSecondary },
-  logo: { fontSize: 16, fontWeight: '600', color: t.color.text, letterSpacing: 0.2 },
-  logoSub: { fontSize: 11, fontWeight: '500', color: t.color.textSecondary, marginTop: 4, letterSpacing: 1.2 },
-  searchGlyph: { fontSize: 14, lineHeight: 18, color: t.color.textMuted, width: 14 },
-  navGlyph: { width: 18, fontSize: 14, lineHeight: 20, textAlign: 'center', color: t.color.textSecondary },
-  navGlyphOn: { color: '#FFFFFF' },
-  workspacePlus: { fontSize: 16, lineHeight: 20, color: t.color.textSecondary },
-  wsChevron: { fontSize: 14, lineHeight: 18, color: t.color.textSecondary },
-  helpGlyph: { width: 12, fontSize: 12, color: t.color.textMuted },
-  newPlus: { color: '#FFFFFF', fontSize: 14, lineHeight: 16 },
-  chipGlyph: { fontSize: 16, lineHeight: 20, color: t.color.text },
-  infoGlyph: { color: t.color.text, fontSize: 12, lineHeight: 14 },
-  viewGlyph: { fontSize: 17, lineHeight: 24, color: t.color.textMuted },
-  viewGlyphOn: { color: t.color.text },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, paddingHorizontal: 10, height: 36, marginTop: 16, backgroundColor: t.color.panel },
-  searchBoxNarrow: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, paddingHorizontal: 10, height: 36, minWidth: 180, flex: 1, backgroundColor: t.color.panel },
-  searchInput: { flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
-  searchKbd: { fontSize: 10, color: t.color.textMuted },
-  navCol: { marginTop: 24, gap: 10 },
-  navItem: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: t.color.divider, backgroundColor: t.color.panel },
-  navOn: { backgroundColor: '#EBEBEB', borderColor: 'transparent' },
-  navText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
-  navTextOn: { color: t.color.text, fontWeight: '500' },
-  divider: { height: 1, backgroundColor: t.color.divider, marginVertical: 16 },
-  wsLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  wsLabel: { fontSize: 11, color: t.color.textSecondary, fontWeight: '500', letterSpacing: 0.6 },
-  wsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  avatar: { width: 24, height: 24, borderRadius: 8, backgroundColor: '#262626', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#FFF', fontWeight: '600', fontSize: 11 },
-  wsName: { fontSize: 14, color: t.color.text, fontWeight: '600', flex: 1 },
-  wsProj: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4, paddingVertical: 6 },
-  wsDash: { fontSize: 12, color: t.color.textMuted },
-  wsProjText: { fontSize: 12, color: t.color.text },
-  localLabel: { fontSize: 9, letterSpacing: 1, color: t.color.textSecondary, fontWeight: '700' },
-  localText: { fontSize: 12, color: t.color.text, marginTop: 4 },
-  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, backgroundColor: t.color.panel, paddingHorizontal: 10, minHeight: 38 },
-  profileText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
-  helpRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10 },
-  helpText: { fontSize: 12, color: t.color.textSecondary },
-  main: { flex: 1, minWidth: 0, backgroundColor: t.color.panel },
-  header: { height: 80, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 32, gap: 12, flexWrap: 'wrap' },
-  headerTitle: { fontSize: 24, fontWeight: '600', color: t.color.text },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 16, flex: 1, justifyContent: 'flex-end' },
-  newBtn: { minWidth: 96, backgroundColor: '#262626', borderRadius: 8, paddingHorizontal: 16, minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  newText: { color: '#FFF', fontWeight: '500', fontSize: 12 },
-  importBtn: { borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, paddingHorizontal: 14, minHeight: 38, justifyContent: 'center', backgroundColor: t.color.panel, minWidth: 80, alignItems: 'center' },
-  importText: { color: t.color.text, fontWeight: '500', fontSize: 12 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 32, marginTop: 12, backgroundColor: t.color.sidebar, borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
-  noticeText: { flex: 1, fontSize: 12, color: t.color.text },
-  noticeDismiss: { fontSize: 12, color: t.color.text, fontWeight: '600' },
-  confirm: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 32, marginTop: 12, backgroundColor: t.color.dangerSoft, borderWidth: 1, borderColor: t.color.danger, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, flexWrap: 'wrap' },
-  confirmText: { flex: 1, minWidth: 240, fontSize: 12, color: t.color.text },
-  confirmDelete: { backgroundColor: t.color.danger, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 },
-  confirmDeleteText: { color: '#FFF', fontSize: 12, fontWeight: '600' },
-  confirmCancel: { borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: t.color.panel },
-  confirmCancelText: { color: t.color.text, fontSize: 12, fontWeight: '500' },
-  headerDivider: { height: 1, backgroundColor: t.color.divider },
-  scroll: { paddingHorizontal: 32, paddingTop: 28, paddingBottom: 24 },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  mainSearch: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, paddingHorizontal: 10, height: 36, width: 400, maxWidth: '100%', backgroundColor: t.color.panel },
-  intro: { display: 'none' },
-  introLeft: { flex: 1 },
-  eyebrow: { fontSize: 11, color: t.color.textSecondary, fontWeight: '500' },
-  hero: { fontSize: 24, fontWeight: '600', color: t.color.text },
-  introDesc: { fontSize: 12, color: t.color.textSecondary },
-  chips: { display: 'none' },
-  chip: { display: 'none' },
-  chipText: { fontSize: 12, color: t.color.text },
-  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 36, marginBottom: 24, gap: 12, flexWrap: 'wrap' },
-  sectionTitle: { fontSize: 16, fontWeight: '600', color: t.color.text },
-  sectionCount: { fontSize: 12, color: t.color.textSecondary, marginTop: 9 },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  drop: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, paddingHorizontal: 12, minHeight: 38, backgroundColor: t.color.panel, minWidth: 72, justifyContent: 'center' },
-  dropText: { fontSize: 12, color: t.color.text, fontWeight: '500' },
-  viewToggle: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, overflow: 'hidden', minHeight: 38, minWidth: 120 },
-  viewBtn: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: t.color.panel, paddingHorizontal: 12 },
-  viewOn: { backgroundColor: '#EBEBEB' },
-  empty: { fontSize: 12, color: t.color.textSecondary, paddingVertical: 24 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 24 },
-  card: { width: 280, minHeight: 236, borderRadius: 12, borderWidth: 1, borderColor: t.color.divider, backgroundColor: t.color.panel, overflow: 'hidden', padding: 16 },
-  preview: { height: 132, alignItems: 'center', justifyContent: 'center', borderRadius: 8, overflow: 'hidden' },
-  thumbCanvas: { flex: 1, alignItems: 'center', justifyContent: 'center', width: '100%' },
-  thumbInner: { width: '100%', height: 132, position: 'relative', overflow: 'hidden' },
-  info: { paddingTop: 12 },
-  infoTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  infoIcon: { display: 'none' },
-  name: { fontSize: 12, fontWeight: '500', color: t.color.text },
-  cardMeta: { fontSize: 11, color: t.color.textSecondary, marginTop: 6 },
-  pills: { display: 'none' },
-  pillGray: { display: 'none' },
-  pillGrayText: { fontSize: 11, color: t.color.textSecondary },
-  pillPurple: { display: 'none' },
-  pillPurpleText: { fontSize: 11, color: t.color.text },
-  muted: { fontSize: 11, color: t.color.textMuted },
-  menuBtn: { paddingHorizontal: 6, paddingVertical: 2 },
-  menu: { borderTopWidth: 1, borderColor: t.color.divider, padding: 6, backgroundColor: t.color.panel },
-  menuItem: { fontSize: 12, color: t.color.text, paddingVertical: 7, paddingHorizontal: 8 },
-  rename: { borderWidth: 1, borderColor: t.color.text, borderRadius: 8, padding: 6, fontSize: 12, color: t.color.text },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: t.color.panel, borderWidth: 1, borderColor: t.color.divider, borderRadius: 8, marginBottom: 8, padding: 8 },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rowThumb: { width: 96, height: 54, backgroundColor: t.color.sidebar, borderRadius: 8, borderWidth: 1, borderColor: t.color.divider, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  rowThumbInner: { width: 84, height: 46, borderRadius: 8, position: 'relative', overflow: 'hidden' },
-  rowName: { fontSize: 12, fontWeight: '600', color: t.color.text },
-  rowMeta: { fontSize: 11, color: t.color.textSecondary, marginTop: 3 },
-  rowMenuBtn: { paddingHorizontal: 10, paddingVertical: 8 },
-  details: { backgroundColor: t.color.sidebar, borderRadius: 8, paddingHorizontal: 16, paddingVertical: 12, marginTop: 56, gap: 12 },
-  detailsTitle: { fontSize: 16, fontWeight: '600', color: t.color.text },
-  detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: t.color.panel, height: 40, paddingHorizontal: 16, borderRadius: 8, gap: 16 },
-  detailName: { fontSize: 12, fontWeight: '500', color: t.color.text, flex: 1 },
-  detailMeta: { fontSize: 11, color: t.color.textSecondary },
-  workflow: { display: 'none' },
-  workflowTitle: { fontSize: 14, fontWeight: '600', color: t.color.text, marginTop: 56 },
-  workflowDesc: { fontSize: 12, color: t.color.textSecondary, marginTop: 12 },
-  footer: { fontSize: 11, color: t.color.textMuted, marginTop: 16 },
-});
