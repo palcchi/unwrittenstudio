@@ -27,6 +27,7 @@ const layer = (project, id) => project.design.layers.find(item => item.id === id
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const dragDiagnostics = [];
   const field = name => page.getByLabel(name, { exact: true });
   const saved = () => page.evaluate(id => JSON.parse(localStorage.getItem('unwritten.projects.v2')).projects.find(project => project.id === id), fixture.id);
   const waitLayer = (id, values) => page.waitForFunction(({ projectId, id, values }) => {
@@ -66,10 +67,24 @@ const layer = (project, id) => project.design.layers.find(item => item.id === id
     await page.getByRole('menuitem', { name: 'Fit page', exact: true }).click();
     const beforeCancel = await saved();
     const startDrag = async () => {
-      const box = await page.locator(`[data-layer-id="${shapeId}"]`).boundingBox();
-      assert.ok(box);
-      const zoom = Number(await field('Design canvas').getAttribute('data-zoom'));
-      const start = { x: box.x + box.width * 0.15, y: box.y + box.height * 0.85 };
+      // Fit page updates the viewport in a React effect. Sample the layer bounds
+      // and zoom together after its real hit target reaches the canvas; a box
+      // read before the fit and zoom read after it can point into the inspector.
+      const geometry = await page.waitForFunction(id => {
+        const { document } = globalThis;
+        const canvas = document.querySelector('[aria-label="Design canvas"]');
+        const target = document.querySelector(`[data-layer-id="${id}"]`);
+        if (!canvas || !target) return false;
+        const box = target.getBoundingClientRect(), viewport = canvas.getBoundingClientRect();
+        const start = { x: box.x + box.width * 0.15, y: box.y + box.height * 0.85 };
+        const zoom = Number(canvas.getAttribute('data-zoom'));
+        const hit = document.elementFromPoint(start.x, start.y)?.closest('[data-layer-id]')?.getAttribute('data-layer-id');
+        return zoom > 0 && start.x > viewport.left && start.x < viewport.right && start.y > viewport.top && start.y < viewport.bottom && hit === id
+          ? { start, zoom, hit, box: { x: box.x, y: box.y, width: box.width, height: box.height } } : false;
+      }, shapeId);
+      const { start, zoom, ...details } = await geometry.jsonValue();
+      await geometry.dispose();
+      dragDiagnostics.push({ start, zoom, ...details });
       await page.keyboard.down('Alt');
       await page.mouse.move(start.x, start.y); await page.mouse.down();
       await page.mouse.move(start.x + 10 * zoom, start.y + 5 * zoom, { steps: 3 });
@@ -154,6 +169,14 @@ const layer = (project, id) => project.design.layers.find(item => item.id === id
     console.log('Component UI: duplication remaps child links; detach, shared undo/redo and reload preserve artwork');
   } catch (error) {
     await page.screenshot({ path: path.join(artifacts, 'components-fail.png') });
+    fs.writeFileSync(path.join(artifacts, 'components-fail-state.json'), JSON.stringify({
+      project: await saved(), dragDiagnostics,
+      focus: await page.evaluate(() => {
+        const { document } = globalThis;
+        return { tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label'),
+          zoom: document.querySelector('[aria-label="Design canvas"]')?.getAttribute('data-zoom') };
+      }),
+    }, null, 2));
     throw error;
   } finally {
     await browser.close();

@@ -102,6 +102,16 @@ const close = (actual, expected, message) => assert.ok(Math.abs(actual - expecte
     await waitProject(project => sourceLayer(project).x === 72, 'Design edit saved');
     await label('Open in Motion').click();
     await label('Motion canvas').waitFor();
+    // The source frame was drawn inside the Design viewport. Sharing the
+    // camera may crop its top when Motion opens its timeline, but some of the
+    // frame must remain in view without fitting or changing that camera.
+    await page.waitForFunction(() => {
+      const viewport = document.querySelector('[aria-label="Motion canvas"]')?.getBoundingClientRect();
+      const frame = document.querySelector('[aria-label="Motion canvas"] [data-frame-id][data-active-frame="true"]')?.getBoundingClientRect();
+      return viewport && frame && frame.width > 0 && frame.height > 0
+        && frame.right > viewport.left && frame.left < viewport.right
+        && frame.bottom > viewport.top && frame.top < viewport.bottom;
+    }, undefined, { timeout: 5000 });
     await label('Go to start').click();
     await edit('Position X at playhead', 93);
     project = await waitProject(project => motionLayer(project)?.baseValues?.x === 93, 'static Motion value saved');
@@ -150,7 +160,8 @@ const close = (actual, expected, message) => assert.ok(Math.abs(actual - expecte
     await label(`Select layer ${otherSource.name}`).click();
     await label('Open in Motion').click();
     await label('Motion canvas').waitFor();
-    assert.equal(await label(`Select ${otherSource.name} in layers`).getAttribute('aria-selected'), 'true');
+    assert.equal(await label(`Select ${otherSource.name} in preview`).getAttribute('data-selected'), 'true');
+    close(Number(await label('Position X at playhead').inputValue()), otherSource.x, 'inspector follows the newly selected Design source');
     assert.equal(await label('Selected keyframe count').count(), 0, 'selecting a different Design layer clears old Motion key selection');
     await timeline().focus();
     await page.keyboard.press('Delete');
@@ -310,6 +321,32 @@ const close = (actual, expected, message) => assert.ok(Math.abs(actual - expecte
     console.log(`Animation workflow screenshots: ${artifacts}`);
   } catch (error) {
     await page.screenshot({ path: path.join(artifacts, 'workflows-failure.png'), fullPage: true }).catch(() => {});
+    const diagnostics = await page.evaluate(() => {
+      const describe = element => {
+        if (!element) return null;
+        const rect = element.getBoundingClientRect();
+        const style = document.defaultView.getComputedStyle(element);
+        return {
+          tag: element.tagName, id: element.id, label: element.getAttribute('aria-label'), role: element.getAttribute('role'),
+          rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left },
+          data: Object.fromEntries([...element.attributes].filter(attribute => attribute.name.startsWith('data-')).map(attribute => [attribute.name, attribute.value])),
+          style: { display: style.display, visibility: style.visibility, transform: style.transform, transformOrigin: style.transformOrigin,
+            position: style.position, overflow: style.overflow, opacity: style.opacity, width: style.width, height: style.height },
+        };
+      };
+      const select = selector => describe(document.querySelector(selector));
+      return {
+        url: document.URL,
+        viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+        project: JSON.parse(localStorage.getItem('unwritten.projects.v2'))?.projects.find(project => project.name === 'Untitled project'),
+        root: select('#root'), motionCanvas: select('[aria-label="Motion canvas"]'), motionWorld: select('[data-motion-world]'),
+        designCanvas: select('[aria-label="Design canvas"]'),
+        frames: [...document.querySelectorAll('[aria-label="Motion canvas"] [data-frame-id]')].map(describe),
+        selectedLayers: [...document.querySelectorAll('[data-source-layer-id][data-selected="true"]')].map(describe),
+        activeElement: describe(document.activeElement),
+      };
+    }).catch(diagnosticError => ({ diagnosticError: diagnosticError.message }));
+    fs.writeFileSync(path.join(artifacts, 'workflows-failure.json'), JSON.stringify({ failure: error.message, ...diagnostics }, null, 2));
     throw error;
   } finally {
     await browser.close();

@@ -136,7 +136,6 @@ export function DesignCanvas(props: CanvasProps) {
       )
         return;
       if (e.code === "Space") {
-        if ((e.target as HTMLElement)?.closest?.('button, [role="button"], [role="tab"]')) return;
         e.preventDefault();
         setSpace(e.type === "keydown");
       }

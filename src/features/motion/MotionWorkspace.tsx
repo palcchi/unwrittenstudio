@@ -203,8 +203,9 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
     if (narrow) setShowBrowser(false);
   };
   const openFrame = (frameId: string, sourceLayerId?: string) => {
-    const next = ensureComposition(proj, frameId);
-    if (next !== proj) commit(next);
+    endEdit();
+    const next = ensureComposition(projRef.current, frameId);
+    if (next !== projRef.current) { projRef.current = next; onChange(next, 'system'); }
     const composition = next.compositions.find(c => c.sourceFrameId === frameId);
     if (composition) selectComposition(composition, sourceLayerId);
   };
@@ -487,7 +488,7 @@ function Disclosure({ title, children, defaultOpen = false }: { title: string; c
   const [open, setOpen] = useState(defaultOpen);
   useEffect(() => { if (defaultOpen) setOpen(true); }, [defaultOpen]);
   return <View style={s.disclosure}>
-    <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)} style={s.disclosureTitle}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} aria-expanded={open} accessibilityState={{ expanded: open }} onPress={() => setOpen(value => !value)} style={s.disclosureTitle}>
       <Icon name={open ? 'chevD' : 'chevR'} size={12} color={t.color.textSecondary} />
       <Text style={s.secLabel}>{title}</Text>
     </Pressable>

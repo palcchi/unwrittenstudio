@@ -45,6 +45,35 @@ const close = (actual, expected, message) => assert.ok(Math.abs(actual - expecte
     const layer = JSON.parse(localStorage.getItem('unwritten.projects.v2') || '{}').projects?.find(project => project.id === projectId)?.design.layers.find(layer => layer.id === id);
     return layer && Math.abs(layer.x - x) < 0.01;
   }, { projectId: fixture.id, id, x });
+  const expectVerticalSnapGuide = async () => {
+    const guide = p.locator('[data-snap-guide="x"]').first();
+    // An SVG line has zero-width geometry even when its stroke is painted.
+    // Check its actual stroke and clipped screen-space length instead of
+    // Playwright's rectangular visibility heuristic.
+    await guide.waitFor({ state: 'attached' });
+    const rendered = await guide.evaluate(line => {
+      const viewport = line.closest('[aria-label="Design canvas"]')?.getBoundingClientRect();
+      const matrix = line.getScreenCTM();
+      if (!viewport || !matrix) return { painted: false, visibleLength: 0, vertical: false };
+      const point = (x, y) => ({ x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f });
+      const start = point(Number.parseFloat(line.getAttribute('x1')), Number.parseFloat(line.getAttribute('y1')));
+      const end = point(Number.parseFloat(line.getAttribute('x2')), Number.parseFloat(line.getAttribute('y2')));
+      const style = line.ownerDocument.defaultView.getComputedStyle(line);
+      let painted = style.stroke !== 'none' && style.stroke !== 'transparent' && !/rgba\([^)]*,\s*0(?:\.0*)?\)/.test(style.stroke)
+        && Number.parseFloat(style.strokeWidth) > 0 && Number(style.strokeOpacity) > 0;
+      for (let element = line; element; element = element.parentElement) {
+        const ancestor = line.ownerDocument.defaultView.getComputedStyle(element);
+        if (ancestor.display === 'none' || ancestor.visibility === 'hidden' || ancestor.visibility === 'collapse' || Number(ancestor.opacity) === 0) painted = false;
+      }
+      const finite = [start.x, start.y, end.x, end.y].every(Number.isFinite);
+      const vertical = finite && Math.abs(start.x - end.x) < 0.01;
+      const insideX = start.x > viewport.left && start.x < viewport.right;
+      const visibleLength = vertical && insideX ? Math.max(0, Math.min(Math.max(start.y, end.y), viewport.bottom) - Math.max(Math.min(start.y, end.y), viewport.top)) : 0;
+      return { painted, vertical, visibleLength, stroke: style.stroke, strokeWidth: style.strokeWidth };
+    });
+    assert.ok(rendered.painted, `snap guide must have a visible stroke: ${JSON.stringify(rendered)}`);
+    assert.ok(rendered.vertical && rendered.visibleLength > 1, `snap guide must span visible canvas pixels: ${JSON.stringify(rendered)}`);
+  };
   const editNumber = async (label, value) => { await f(label).fill(String(value)); await f(label).press('Tab'); };
   const dragNearLeftEdge = async (alt = false) => {
     await f('Select layer Card B').click();
@@ -91,7 +120,7 @@ const close = (actual, expected, message) => assert.ok(Math.abs(actual - expecte
     console.log('Design multi-select: Mixed fields, shared fill, rich text preservation and one-step undo');
 
     await dragNearLeftEdge();
-    await p.locator('[data-snap-guide="x"]').first().waitFor();
+    await expectVerticalSnapGuide();
     await waitLayer('qa-b', { x: 40 });
     await p.screenshot({ path: path.join(artifacts, 'design-snap.png') });
     await f('Design canvas').dispatchEvent('pointercancel', { pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true });
@@ -109,7 +138,7 @@ const close = (actual, expected, message) => assert.ok(Math.abs(actual - expecte
     await f('Undo').click();
     await waitDesign(initial.design);
     await dragNearLeftEdge();
-    await p.locator('[data-snap-guide="x"]').first().waitFor();
+    await expectVerticalSnapGuide();
     await p.mouse.up();
     await waitLayer('qa-b', { x: 40 });
     await f('Undo').click();

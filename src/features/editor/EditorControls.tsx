@@ -9,7 +9,7 @@ export function EditorButton({ label, icon, onPress, disabled, selected, iconOnl
 }) {
   const [hovered, setHovered] = useState(false);
   return <Pressable {...(Platform.OS === 'web' && iconOnly ? { title: label } : {})} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected }}
-    disabled={disabled} onPress={onPress} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
+    aria-disabled={disabled} aria-pressed={selected} disabled={disabled} onPress={onPress} onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
     style={({ pressed }) => [s.button, iconOnly && s.iconButton, touch && s.touch, touch && iconOnly && s.touchIcon, primary && s.primary, selected && !primary && s.buttonSelected,
       hovered && !primary && !selected && s.hovered, pressed && s.pressed, disabled && s.disabled]}>
     {icon && <Icon name={icon} size={17} color={primary ? '#FFFFFF' : selected ? t.color.accentText : t.color.textSecondary} />}
@@ -23,7 +23,7 @@ export function SegmentedControl<T extends string>({ value, onChange, options, l
   return <View accessibilityLabel={label} style={[s.segmented, variant === 'tabs' && s.tabContainer]}>{options.map(option => {
     const unavailable = disabled || option.disabled;
     return <Pressable key={option.value} accessibilityRole="tab" accessibilityLabel={option.accessibilityLabel ?? option.label}
-      disabled={unavailable} accessibilityState={{ selected: value === option.value, disabled: unavailable }} onPress={() => { if (option.value !== value) onChange(option.value); }}
+      disabled={unavailable} aria-selected={value === option.value} aria-disabled={unavailable} accessibilityState={{ selected: value === option.value, disabled: unavailable }} onPress={() => { if (option.value !== value) onChange(option.value); }}
       style={({ pressed }) => [s.segment, variant === 'tabs' && s.tab, touch && s.touchSegment, value === option.value && (variant === 'tabs' ? s.tabSelected : s.segmentSelected), pressed && s.pressed, unavailable && s.disabled]}>
       {option.icon && <Icon name={option.icon} size={15} />}
       {!!option.label && <Text numberOfLines={1} style={[s.segmentText, value === option.value && s.segmentTextOn]}>{option.label}</Text>}
