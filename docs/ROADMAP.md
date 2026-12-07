@@ -34,7 +34,7 @@ Auto layout currently uses one-dimensional local boxes, and components use a loc
 
 ## Verification
 
-All seven domain check groups and the production build have passed locally. The checks cover document geometry, shared history, animation evaluation, timeline operations, layout, component synchronization, and saved IDs. Browser regression scripts for the new workflows are awaiting CI execution: the local Playwright installation has no Chromium binary. Screenshots or device checks from an earlier branch do not verify these changes.
+All seven domain check groups, lint, typecheck, and the production build passed. All four production-browser suites passed in Chromium on [Actions run 47748569896](https://github.com/palcchi/unwrittenstudio/actions/runs/47748569896), including shared canvas navigation, Design/Motion history, static and keyed values, direct timeline and curve editing, snapping, layout, reusable components, and reload. The current screenshots were inspected for the shared Motion canvas, curve editor, component controls, and auto-layout sizing. These desktop checks do not establish native or comprehensive mobile-browser support.
 
 Run the commands in [AGENTS.md](../AGENTS.md) and the relevant scripts under `scripts/` before release. Record completed browser results and remaining issues in [QA_REPORT.md](./QA_REPORT.md).
 
