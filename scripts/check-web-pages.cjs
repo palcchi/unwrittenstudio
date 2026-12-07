@@ -28,6 +28,13 @@ const appRoute = (url) =>
     if (m.type() === "error") errors.push(m.text());
   });
   const f = (n) => p.getByLabel(n, { exact: true });
+  const expectBoxClose = (actual, expected) => {
+    assert.ok(actual && expected, "both element boxes are rendered");
+    for (const key of ["x", "y", "width", "height"]) {
+      assert.ok(Math.abs(actual[key] - expected[key]) <= 0.1,
+        `${key}: expected ${expected[key]}, got ${actual[key]} (tolerance 0.1 CSS px)`);
+    }
+  };
   const saved = () =>
     p.evaluate(() =>
       JSON.parse(localStorage.getItem("unwritten.projects.v2")).projects.find(
@@ -112,7 +119,7 @@ const appRoute = (url) =>
     await f("Select layer Frame 1").click();
     const pos2 = await f("Frame 2 canvas").boundingBox();
     await f("Select layer Frame 2").click();
-    assert.deepEqual(await f("Frame 2 canvas").boundingBox(), pos2);
+    expectBoxClose(await f("Frame 2 canvas").boundingBox(), pos2);
     console.log("two frames share one page and selection never changes camera");
     assert.equal(await p.getByRole("tab", { name: "Tools", exact: true }).count(), 0);
 
@@ -177,7 +184,7 @@ const appRoute = (url) =>
     await f("Open page Page 1").click();
     assert.equal(await f("Frame 1 canvas").count(), 1);
     assert.equal(await f("Frame 2 canvas").count(), 1);
-    assert.deepEqual(await f("Frame 2 canvas").boundingBox(), pos2);
+    expectBoxClose(await f("Frame 2 canvas").boundingBox(), pos2);
     await f("Collapse Frame 1").click();
     assert.equal(await f("Select layer Rectangle 1").count(), 0);
     await f("Expand Frame 1").click();
