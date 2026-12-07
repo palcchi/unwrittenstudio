@@ -33,7 +33,7 @@ export function SegmentedControl<T extends string>({ value, onChange, options, l
 }
 
 export function InspectorSection({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return <View style={s.section}><View style={[s.sectionHead, children == null && s.sectionHeadOnly]}><Text style={s.sectionTitle}>{title}</Text>{action}</View>{children}</View>;
+  return <View style={[s.section, children == null && s.sectionOnly]}><View style={[s.sectionHead, children == null && s.sectionHeadOnly]}><Text style={s.sectionTitle}>{title}</Text>{action}</View>{children}</View>;
 }
 
 export function PropertyField({ label, value, onChange, prefix, leading, icon, numeric, disabled, mixed = false, onFocus, onBlur }: {
@@ -43,7 +43,7 @@ export function PropertyField({ label, value, onChange, prefix, leading, icon, n
   const [focused, setFocused] = useState(false);
   const formatted = mixed ? '' : String(typeof value === 'number' ? Math.round(value * 100) / 100 : value);
   const [draft, setDraft] = useState(formatted);
-  return <View {...(Platform.OS === 'web' ? { title: label } : {})} style={[s.field, focused && s.focused, disabled && s.disabled]}>
+  return <View {...(Platform.OS === 'web' ? { title: label } : {})} style={[s.field, focused && !disabled && s.focused]}>
     {leading}
     {icon && <Icon name={icon} size={14} color={t.color.textSecondary} />}
     {prefix && <Text style={s.prefix}>{prefix}</Text>}
@@ -54,7 +54,7 @@ export function PropertyField({ label, value, onChange, prefix, leading, icon, n
         // Allow intermediate signs/decimal points without persisting NaN geometry.
         if (!numeric || (text.trim() !== '' && Number.isFinite(Number(text)))) onChange(text);
       }} onFocus={() => { setDraft(formatted); setFocused(true); onFocus?.(); }}
-      onBlur={() => { setFocused(false); onBlur?.(); }} selectTextOnFocus style={[s.input, numeric && s.numericInput]} />
+      onBlur={() => { setFocused(false); onBlur?.(); }} selectTextOnFocus style={[s.input, numeric && s.numericInput, disabled && s.readOnlyInput]} />
   </View>;
 }
 
@@ -78,6 +78,7 @@ const s = StyleSheet.create({
   segmentSelected: { backgroundColor: t.color.accentSoft },
   segmentText: { fontSize: 12, color: t.color.textMuted }, segmentTextOn: { color: t.color.text, fontWeight: '500' },
   section: { paddingHorizontal: 12, paddingVertical: 12, minWidth: 0, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
+  sectionOnly: { paddingVertical: 8 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 24, marginBottom: 8, gap: 8, minWidth: 0 },
   sectionHeadOnly: { marginBottom: 0 },
   sectionTitle: { fontSize: 12, fontWeight: '600', color: t.color.text },
@@ -85,4 +86,5 @@ const s = StyleSheet.create({
   focused: { borderColor: t.color.accent, backgroundColor: '#FFFFFF' },
   prefix: { fontSize: 11, color: t.color.textSecondary, flexShrink: 0, minWidth: 12 }, input: { flex: 1, width: 0, minWidth: 0, fontSize: 12, color: t.color.text, paddingVertical: 6, outlineStyle: 'none' as never },
   numericInput: { fontVariant: ['tabular-nums'] },
+  readOnlyInput: { color: t.color.textSecondary },
 });

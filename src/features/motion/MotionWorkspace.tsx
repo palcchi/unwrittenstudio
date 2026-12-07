@@ -422,7 +422,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
             <EditorButton label={snap ? 'Snap on' : 'Snap off'} icon="magnet" iconOnly selected={snap} onPress={() => setSnap((v) => !v)} />
           </View>
           <View style={s.tlRight}>
-            <span aria-label="Current time" title={`Frame ${secondsToFrame(time, comp.frameRate)} · ${comp.frameRate} FPS`} style={{ font: '11px Inter, sans-serif', fontVariantNumeric: 'tabular-nums', color: t.color.textSecondary, whiteSpace: 'nowrap', marginRight: 8 }}>{fmtClock(time, comp.frameRate)} <span style={{ color: t.color.textMuted }}> / {fmtClock(comp.duration, comp.frameRate)}</span></span>
+            <span aria-label="Current time" title={`${comp.frameRate} FPS`} style={{ font: '11px Inter, sans-serif', fontVariantNumeric: 'tabular-nums', color: t.color.textSecondary, whiteSpace: 'nowrap', marginRight: 8 }}>{fmtClock(time, comp.frameRate)} <span style={{ color: t.color.textMuted }}> / {fmtClock(comp.duration, comp.frameRate)} · Frame {secondsToFrame(time, comp.frameRate)}</span></span>
             <View style={s.controlDivider} />
             <EditorButton label="Zoom timeline out" icon="minus" iconOnly onPress={() => setTlZoom((z) => Math.max(0.5, z - 0.25))} />
             <Text accessibilityLabel="Timeline zoom" style={s.tlZoom}>{Math.round(tlZoom * 100)}%</Text>
