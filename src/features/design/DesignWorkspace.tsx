@@ -17,6 +17,7 @@ import { loadImageAsset } from './imageImport';
 import { PrototypeFrame } from './PrototypeFrame';
 import { addAutoLayoutToSelection, canUngroupSelection, canWrapSelection, dropSelection, frameSelection, groupSelection, moveSelection, ungroupSelection, type HierarchyResult } from '../../domain/design/hierarchy';
 import { layoutManagedAxes } from '../../domain/design/layout';
+import { ConstraintsControls } from './ConstraintsSection';
 import { cloneComponentLayers } from '../../domain/design/components';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -633,6 +634,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
             </View>
           ) : selected ? (
             <DesignInspector key={selected.id} canAlign={canAlign} inheritedLocked={layerState(doc, selected).locked && !selected.locked} layer={selected} count={selectedIds.length} update={updateSelection}
+              positionControls={<ConstraintsControls doc={doc} selectedIds={selectedIds} update={update} />}
               selectedLayers={visibleLayers.filter(layer => selectedIds.includes(layer.id))} lockedCount={visibleLayers.filter(layer => selectedIds.includes(layer.id) && layerState(doc, layer).locked).length} flip={flipSelection}
               managed={selectedIds.reduce<{ position: boolean; width: boolean; height: boolean }>((axes, id) => { const layer = doc.layers.find(item => item.id === id); const managed = layer ? layoutManagedAxes(doc, layer) : axes; return { position: axes.position || managed.position, width: axes.width || managed.width, height: axes.height || managed.height }; }, { position: false, width: false, height: false })}
               layoutControls={<>

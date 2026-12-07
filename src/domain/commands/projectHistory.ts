@@ -4,6 +4,7 @@ import { applyAutoLayout } from '../design/layout';
 import { markComponentOverrides, syncComponents } from '../design/components';
 import type { DesignDocument } from '../design/document';
 import { motionHierarchyError, rebaseHierarchyMotion } from '../motion/hierarchy';
+import { captureConstraintEdits } from '../design/constraints';
 
 export type EditPhase = 'commit' | 'preview' | 'system';
 export type ProjectEdit = Project | ((current: Project) => Project);
@@ -14,7 +15,9 @@ const emptyHistory = (): HistoryEntry => ({ past: [], future: [] });
 /** The UI preflight and actual transaction must validate the same propagated
  * hierarchy, including affected component instances and derived layout. */
 export function normalizeDesignEdit(previous: DesignDocument, next: DesignDocument): DesignDocument {
-  return previous === next ? next : applyAutoLayout(syncComponents(applyAutoLayout(markComponentOverrides(previous, next))));
+  if (previous === next) return next;
+  const anchored = captureConstraintEdits(previous, next);
+  return applyAutoLayout(syncComponents(applyAutoLayout(markComponentOverrides(previous, anchored))));
 }
 
 /** One project history across Design and Motion. Gesture previews replace the

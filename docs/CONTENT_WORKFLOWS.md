@@ -66,4 +66,4 @@ Image placement dan line layout digunakan bersama oleh Design, Motion, prototype
 - Suite image: sumber embedded, validasi SVG, crop geometry, animated raster detection, JSON transfer, component propagation, dan export.
 - Suite browser konten: grouping shortcuts, frame wrapping, Auto Layout button, fonts, import/replace/crop, reparent/reorder, component card, recursive prototype interaction, Motion, export fonts, dan reload.
 
-Pengembangan berikutnya tetap mencakup variants/Assets browser, responsive wrap/grid/constraints, design styles/variables, vector editing, kolaborasi cloud, dan video export.
+Wrap, min/max sizing, distribusi ruang, constraints, dan elemen absolute kini tersedia; lihat [Layout responsif](./RESPONSIVE_LAYOUT.md). Pengembangan berikutnya tetap mencakup grid, variants/Assets browser, design styles/variables, vector editing, kolaborasi cloud, dan video export.

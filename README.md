@@ -19,6 +19,8 @@ See [Working with frames in Design and Motion](./docs/EDITOR_WORKSPACE.md) for t
 
 For grouping, image import, text that resizes its container, reusable cards, and nested prototype previews, see [Content workflows](./docs/CONTENT_WORKFLOWS.md).
 
+For responsive cards, bounded Fill, wrapping, pinned elements, and absolute positioning, see [Responsive layout](./docs/RESPONSIVE_LAYOUT.md).
+
 ## Development
 
 The application uses **React, TypeScript, React Router, and Vite**. React Native Web remains a compatibility layer for existing editor controls while browser UI is migrated incrementally. Expo is no longer required.

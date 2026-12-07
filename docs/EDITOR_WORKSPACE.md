@@ -38,7 +38,9 @@ Hug and Fill cannot depend on each other on the same axis. Changing a parent axi
 
 Nested containers are measured from their children before Fill space is allocated. **Remove auto layout** preserves the resulting positions and dimensions. Reflow is saved as ordinary Design geometry, so Motion and export use the same positions and frame sizes.
 
-This implementation supports one-dimensional stacks with measured text. Auto width sizes a text layer to its content; Auto height wraps text to its current or allocated Fill width. Nested Hug containers resize in the same transaction. Legacy text keeps its saved box until autosizing is selected. Wrap, grid, and absolute-position exceptions remain unavailable. Layout uses local boxes and preserves rotation/scale. Fixed-size children can overflow insufficient space; a frame's Clip content setting controls visibility.
+This implementation supports horizontal/vertical stacks and wrapping with measured text. Auto width sizes text to its content; Auto height wraps to its current, Fill, or constrained width. Nested Hug containers resize in the same transaction. Min/max bounds apply to Fixed/Hug/Fill; capped Fill items redistribute unused space. Start/Center/End/Between controls main-axis spacing, and Line gap separates wrapped rows/columns. Wrapping requires a definite main axis; grid remains unavailable.
+
+Position controls expose Absolute for children of Auto Layout. Absolute children are excluded from flow/Hug and can be pinned using constraints, as can children of free frames/groups. Constraints preserve leading/trailing/center offsets or stretch between both edges, with min/max taking precedence. Hidden layers leave no flow space and locked children can still follow their parent's layout. Layout uses local boxes and preserves rotation/scale. Content can overflow when its minimum sizes cannot fit; Clip content controls visibility. See [Responsive layout](./RESPONSIVE_LAYOUT.md) for behavior, component integration, and limits.
 
 ### Images, text, and prototype
 

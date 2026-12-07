@@ -8,10 +8,17 @@ export type AutoLayout = {
   gap: number;
   padding: { top: number; right: number; bottom: number; left: number };
   align: 'start' | 'center' | 'end';
+  justify?: 'start' | 'center' | 'end' | 'space-between';
+  wrap?: boolean;
+  lineGap?: number;
   width: 'fixed' | 'hug';
   height: 'fixed' | 'hug';
 };
 export type LayoutSizing = { width: 'fixed' | 'fill'; height: 'fixed' | 'fill' };
+export type SizeLimits = { minWidth?: number; maxWidth?: number; minHeight?: number; maxHeight?: number };
+export type ConstraintMode = 'start' | 'center' | 'end' | 'stretch';
+export type LayerConstraints = { horizontal: ConstraintMode; vertical: ConstraintMode };
+export type ConstraintReference = { parentWidth: number; parentHeight: number; x: number; y: number; width: number; height: number };
 export type DesignComponent = { kind: 'main' } | { kind: 'instance'; sourceId: string; layerIds: Record<string, string>; overrides: Record<string, string[]> };
 
 export type DesignLayer = {
@@ -34,6 +41,10 @@ export type DesignLayer = {
   clip?: boolean; // frames clip children
   autoLayout?: AutoLayout; // optional stack layout on frames/groups
   layoutSizing?: LayoutSizing; // child dimensions inside an auto-layout parent
+  sizeLimits?: SizeLimits;
+  layoutPosition?: 'flow' | 'absolute';
+  constraints?: LayerConstraints;
+  constraintReference?: ConstraintReference;
   component?: DesignComponent;
 };
 
