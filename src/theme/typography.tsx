@@ -3,7 +3,7 @@ import { Text as NativeText, TextInput as NativeTextInput, type TextInputProps, 
 import { tokens as t } from './tokens';
 
 export function Text({ style, ...props }: TextProps) {
-  return <NativeText {...props} style={[{ fontSize: 12, color: t.color.text }, style, { fontFamily: 'Inter' }]} />;
+  return <NativeText {...props} style={[{ fontSize: t.type.body, color: t.color.text }, style, { fontFamily: 'Inter' }]} />;
 }
 
 export function TextInput({ style, onChangeText, onBlur, value, ...props }: TextInputProps) {

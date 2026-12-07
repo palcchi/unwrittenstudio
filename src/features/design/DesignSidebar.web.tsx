@@ -129,12 +129,12 @@ export function DesignSidebar(props: SidebarProps) {
         borderRight: `1px solid ${t.color.divider}`,
         borderRadius: 0,
         background: t.color.panel,
-        font: "12px Inter, sans-serif",
+        font: "13px Inter, sans-serif",
         color: t.color.text,
       }}
     >
       <header
-        style={{ padding: "6px 12px", minHeight: 44, boxSizing: "border-box", borderBottom: `1px solid ${t.color.dividerSoft}` }}
+        style={{ padding: "8px 12px", minHeight: 52, boxSizing: "border-box", borderBottom: `1px solid ${t.color.dividerSoft}` }}
       >
         <div style={{ display: "flex", gap: 2, alignItems: "center" }}>
           <span style={{ flex: 1, fontWeight: 600 }}>Pages</span>
@@ -146,7 +146,7 @@ export function DesignSidebar(props: SidebarProps) {
             onClick={props.addPage}
             style={iconButton}
           >
-            <Icon name="plus" size={16} />
+            <Icon name="plus" size={18} />
           </button>
           <button
             type="button"
@@ -158,9 +158,9 @@ export function DesignSidebar(props: SidebarProps) {
               setFind(!find);
               setSearch("");
             }}
-            style={{ ...iconButton, background: find ? t.color.accentSoft : 'transparent' }}
+            style={{ ...iconButton, background: find ? t.color.field : 'transparent' }}
           >
-            <Icon name="search" size={16} color={find ? t.color.accentText : t.color.textSecondary} />
+            <Icon name="search" size={18} color={find ? t.color.text : t.color.textSecondary} />
           </button>
           {props.narrow && (
             <button
@@ -171,7 +171,7 @@ export function DesignSidebar(props: SidebarProps) {
               onClick={props.close}
               style={iconButton}
             >
-              <Icon name="x" size={16} />
+              <Icon name="x" size={18} />
             </button>
           )}
         </div>
@@ -187,7 +187,7 @@ export function DesignSidebar(props: SidebarProps) {
               boxSizing: "border-box",
               background: t.color.field,
               border: `1px solid ${t.color.dividerSoft}`,
-              borderRadius: 6,
+              borderRadius: 8,
               padding: "8px 10px",
               marginTop: 8,
               font: "inherit",
@@ -205,8 +205,8 @@ export function DesignSidebar(props: SidebarProps) {
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    height: 32,
-                    borderRadius: 6,
+                    height: 34,
+                    borderRadius: 8,
                     padding: "0 8px",
                     gap: 8,
                     background:
@@ -274,12 +274,12 @@ export function DesignSidebar(props: SidebarProps) {
                     display: "flex",
                     alignItems: "center",
                     gap: 6,
-                    height: props.narrow ? 40 : 32,
-                    margin: "0 4px",
-                    borderRadius: 5,
+                    height: props.narrow ? 40 : 34,
+                    margin: "0 8px",
+                    borderRadius: 7,
                     padding: `0 4px 0 ${4 + depth * 16}px`,
                     background: selected
-                      ? t.color.accentSoft
+                      ? t.color.selected
                       : hovered === layer.id
                         ? t.color.hover
                         : "transparent",
@@ -307,8 +307,8 @@ export function DesignSidebar(props: SidebarProps) {
                   )}
                   <Icon
                     name={iconFor(layer)}
-                    size={16}
-                    color={layer.component ? "#8050C6" : selected ? t.color.accentText : t.color.textSecondary}
+                    size={18}
+                    color={layer.component ? "#8050C6" : selected ? t.color.text : t.color.textSecondary}
                   />
                   {renaming === layer.id ? (
                     renameInput(layer.id, layer.name)
@@ -440,13 +440,13 @@ const iconButton: CSSProperties = {
   border: 0,
   background: "transparent",
   padding: 0,
-  width: 32,
-  height: 32,
+  width: 36,
+  height: 36,
   display: "grid",
   placeItems: "center",
   cursor: "pointer",
   color: t.color.textSecondary,
-  borderRadius: 6,
+  borderRadius: 8,
   flexShrink: 0,
 };
 const nameButton: CSSProperties = {
@@ -465,7 +465,7 @@ const nameButton: CSSProperties = {
   cursor: "default",
 };
 const sectionTitle: CSSProperties = {
-  padding: "8px 12px",
+  padding: "12px 16px 8px",
   minHeight: 24,
   fontFamily: "Inter, sans-serif",
   fontWeight: 600,

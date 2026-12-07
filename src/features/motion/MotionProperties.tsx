@@ -43,14 +43,14 @@ export function MotionProperties({ layer, source, time, frameRate, classic3D, au
             const number = Number(text) / (percent ? 100 : 1);
             if (Number.isFinite(number)) onChange(property, property === 'opacity' ? Math.max(0, Math.min(1, number)) : number);
           }} />
-        <button type="button" aria-label={`${state === 'keyed' ? 'Remove' : 'Add'} keyframe for ${label}`}
+        <button type="button" className="motion-property-key" aria-label={`${state === 'keyed' ? 'Remove' : 'Add'} keyframe for ${label}`}
           title={`${label}: ${state === 'keyed' ? 'Keyframe at playhead' : state === 'animated' ? 'Animated' : 'Static'}${percent ? ' · Percent' : ''}${autoKey ? ' · Auto-key on' : ''}`}
           aria-pressed={state === 'keyed'} data-property-state={state} data-animatable-property={property} disabled={disabled}
           onClick={() => { onSelectProperty(property); onToggleKey(property); }}
-          style={{ width: 24, minWidth: 24, display: 'grid', placeItems: 'center', border: 0, borderRadius: 4,
-            background: selectedProperty === property ? t.color.accentSoft : 'transparent', color: state === 'static' ? t.color.textMuted : t.color.accentText,
+          style={{ width: 28, minWidth: 28, margin: '3px 0', display: 'grid', placeItems: 'center', border: '1px solid transparent', borderRadius: 6,
+            background: selectedProperty === property ? t.color.panel : 'transparent', boxShadow: selectedProperty === property ? '0 1px 3px rgba(24,24,28,.08)' : 'none', color: state === 'static' ? t.color.textMuted : t.color.accentText,
             cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.4 : 1, outlineColor: t.color.accent }}>
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
             <path d="M8 2.5 13.5 8 8 13.5 2.5 8Z" fill={state === 'keyed' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
           </svg>
         </button>
@@ -61,6 +61,6 @@ export function MotionProperties({ layer, source, time, frameRate, classic3D, au
 }
 const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  field: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'stretch', backgroundColor: t.color.field, borderRadius: 6, paddingRight: 2 },
-  size: { flex: 1, fontSize: 11, color: t.color.textMuted, paddingHorizontal: 8, paddingTop: 2, fontVariant: ['tabular-nums'] },
+  field: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'stretch', backgroundColor: t.color.field, borderRadius: 8, paddingRight: 3 },
+  size: { flex: 1, fontSize: 12, color: t.color.textSecondary, paddingHorizontal: 10, paddingTop: 4, fontVariant: ['tabular-nums'] },
 });

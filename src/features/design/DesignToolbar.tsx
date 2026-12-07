@@ -1,4 +1,3 @@
-import { StyleSheet, View } from "react-native";
 import { EditorToolbar, ToolbarButton, ToolbarDivider, WorkspaceModeSwitch } from "../editor/EditorToolbar";
 import { MenuButton } from "../editor/MenuButton";
 import type { IconName } from "../../theme/icons";
@@ -53,7 +52,7 @@ export function DesignToolbar({
       (item) => item.tool === (active ? tool : remembered),
     )!;
     return (
-      <View style={s.group}>
+      <div className="editor-tool-split" data-selected={active}>
         <ToolbarButton
           label={choice.label}
           icon={choice.icon}
@@ -64,6 +63,7 @@ export function DesignToolbar({
         <MenuButton
           label={label}
           compact
+          toolbar
           icon="chevD"
           above
           items={choices
@@ -78,7 +78,7 @@ export function DesignToolbar({
               },
             }))}
         />
-      </View>
+      </div>
     );
   }
   return (
@@ -86,7 +86,7 @@ export function DesignToolbar({
       <WorkspaceModeSwitch mode="Design" onSwitch={onSwitch} switchDisabled={switchDisabled} />
       <ToolbarDivider />
       {group("Selection tools", ["move", "hand"], rememberedMove)}
-      <View style={s.group}>
+      <div className="editor-tool-split" data-selected={tool === 'frame'}>
         <ToolbarButton
           label="Frame"
           icon="frame"
@@ -94,9 +94,9 @@ export function DesignToolbar({
           selected={tool === "frame"}
           onClick={() => pick("frame")}
         />
-        {preset && <MenuButton label="Frame presets" compact icon="chevD" above
+        {preset && <MenuButton label="Frame presets" compact toolbar icon="chevD" above
           items={FRAME_PRESETS.map(frame => ({ label: frame.label, icon: 'frame', action: () => preset(frame.width, frame.height) }))} />}
-      </View>
+      </div>
       {group("Shape tools", ["rectangle", "ellipse", "line"], rememberedShape)}
       <ToolbarButton
         label="Add Text"
@@ -110,6 +110,7 @@ export function DesignToolbar({
         label={`Zoom (${percent}%)`}
         icon="zoom"
         iconOnly
+        toolbar
         above
         items={[
           { label: "Zoom in", icon: "plus", shortcut: "+", action: zoomIn, group: `Canvas zoom · ${percent}%` },
@@ -133,6 +134,3 @@ export function DesignToolbar({
     </EditorToolbar>
   );
 }
-const s = StyleSheet.create({
-  group: { flexDirection: "row", alignItems: "center" },
-});

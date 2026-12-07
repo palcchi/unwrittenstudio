@@ -85,7 +85,7 @@ const h = StyleSheet.create({
 
 export function DesignWorkspace({ doc, projectName, onChange, history, onBack, onMotion, initialFrame, initialPage, onPageChange, durable }: Props) {
   const { width: winW, height: winH } = useWindowDimensions();
-  const narrow = winW < 900;
+  const narrow = winW < 1024;
   const initialRoot = doc.layers.find(l => l.id === initialFrame);
   const firstPage = doc.pages.find(p => p.id === initialPage) ?? doc.pages.find(p => p.id === initialRoot?.pageId) ?? doc.pages[0];
   const initialSession = readPageSession(doc.id, firstPage.id);
@@ -524,7 +524,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
           )}
         </ScrollView>
         } />
-        <div className="editor-canvas-dock">
+        <div className={`editor-canvas-dock${!narrow && winW - sidebarWidth - t.layout.rightPanel < 440 ? ' is-compact' : ''}`}>
           <DesignToolbar rememberedShape={rememberedShape} rememberedMove={rememberedMove} tool={tool} pick={pick} preset={addFramePreset} percent={pct} fit={fitToScreen}
             onSwitch={openMotion} switchDisabled={!frame} fitSelection={() => setFitSelectionRequest(n => n + 1)} canFitSelection={!!selectedIds.length}
             zoomIn={() => setZoomClamped(zoom * 1.25)} zoomOut={() => setZoomClamped(zoom / 1.25)} />
@@ -673,7 +673,7 @@ const s = StyleSheet.create({
   toolOn: { backgroundColor: t.color.accentSoft, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' },
   toolLabel: { fontSize: 10, color: t.color.textSecondary },
   toolLabelOn: { color: t.color.text, fontWeight: '500' },
-  right: { width: 280, borderWidth: 0, borderLeftWidth: 1 },
+  right: { width: t.layout.rightPanel, borderWidth: 0, borderLeftWidth: 1 },
   shareRow: { display: 'none' },
   avatar: { width: 24, height: 24, borderRadius: 4, backgroundColor: t.color.selected, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: t.color.text, fontWeight: '600', fontSize: 11 },

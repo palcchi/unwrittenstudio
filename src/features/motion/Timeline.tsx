@@ -251,7 +251,7 @@ export function Timeline(props: Props) {
       onPointerDown={event => beginKeyDrag(event, refs, primary, keyframe)}
       onClick={event => { if (event.detail === 0) { selectKeys(event.shiftKey ? [...selected.filter(ref => !refs.some(item => keyframeRefKey(item) === keyframeRefKey(ref))), ...refs] : refs); props.onTimeChange(keyframe.time); } }}
       style={{ ...button, position: 'absolute', left: inset + keyframe.time * pixelsPerSecond, top: '50%', transform: 'translate(-50%,-50%)', width: 20, height: 26, display: 'grid', placeItems: 'center', cursor: layer.locked ? 'default' : 'ew-resize', zIndex: chosen ? 5 : 4 }}>
-      <span style={{ display: 'block', width: chosen ? 9 : 7, height: chosen ? 9 : 7, transform: 'rotate(45deg)', background: chosen ? blue : layer.locked ? '#A6ADB8' : '#76808E', border: `1px solid ${chosen ? '#FFFFFF' : 'transparent'}`, borderRadius: keyframe.interpolation === 'hold' ? 0 : 1 }} />
+      <span style={{ display: 'block', width: chosen ? 10 : 8, height: chosen ? 10 : 8, transform: 'rotate(45deg)', background: chosen ? blue : layer.locked ? '#B0B0B5' : t.color.keyframe, border: `1px solid ${chosen ? '#FFFFFF' : 'transparent'}`, borderRadius: keyframe.interpolation === 'hold' ? 0 : 1 }} />
     </button>;
   }
   return <div ref={root} tabIndex={0} role="region" aria-label="Timeline tracks" data-timeline-editor="true"
@@ -260,15 +260,15 @@ export function Timeline(props: Props) {
     <span role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>{announcement}</span>
     <div ref={scroller} style={{ overflow: 'auto', flex: 1, minHeight: 0, minWidth: 0, position: 'relative', overscrollBehavior: 'contain' }}>
       <div style={{ minWidth: labelWidth + contentWidth, width: labelWidth + contentWidth, minHeight: '100%', position: 'relative' }}>
-        <div style={{ display: 'flex', height: rulerHeight, position: 'sticky', top: 0, zIndex: 7, background: '#F8F9FB', borderBottom: `1px solid ${t.color.divider}`, boxSizing: 'border-box' }}>
-          <div title="Shift-click or drag a box to select keys. Alt/Option + arrows moves selected keys; Delete removes them; Ctrl/Cmd+C and V copies/pastes." style={{ position: 'sticky', left: 0, width: labelWidth, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '0 12px', boxSizing: 'border-box', background: '#F8F9FB', borderRight: `1px solid ${t.color.divider}`, zIndex: 8, color: t.color.textSecondary, fontSize: 11 }}>
-            Layers {selected.length > 0 && <span aria-label="Selected keyframe count" style={{ color: t.color.accentText, whiteSpace: 'nowrap', fontSize: 10 }}>{selected.length} selected</span>}
+        <div style={{ display: 'flex', height: rulerHeight, position: 'sticky', top: 0, zIndex: 7, background: t.color.field, borderBottom: `1px solid ${t.color.divider}`, boxSizing: 'border-box' }}>
+          <div title="Shift-click or drag a box to select keys. Alt/Option + arrows moves selected keys; Delete removes them; Ctrl/Cmd+C and V copies/pastes." style={{ position: 'sticky', left: 0, width: labelWidth, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '0 12px', boxSizing: 'border-box', background: t.color.field, borderRight: `1px solid ${t.color.divider}`, zIndex: 8, color: t.color.textSecondary, fontSize: 12 }}>
+            Layers {selected.length > 0 && <span aria-label="Selected keyframe count" style={{ color: t.color.accentText, whiteSpace: 'nowrap', fontSize: 11 }}>{selected.length} selected</span>}
           </div>
           <div role="slider" tabIndex={0} aria-label="Scrub timeline" aria-valuemin={0} aria-valuemax={comp.duration} aria-valuenow={time} aria-valuetext={formatTimecode(time, comp.frameRate)}
             onPointerDown={event => { if (event.button !== 0) return; capture(event); gesture.current = { type: 'scrub' }; props.onTimeChange(timeAt(point(event).x)); }}
             style={{ position: 'relative', width: contentWidth, flexShrink: 0, cursor: 'ew-resize', touchAction: 'none' }}>
-            {ticks.map(tick => <span key={tick} style={{ position: 'absolute', left: inset + tick * pixelsPerSecond, top: 0, height: '100%', borderLeft: `1px solid ${t.color.divider}`, padding: '8px 0 0 5px', boxSizing: 'border-box', fontSize: 10, fontVariantNumeric: 'tabular-nums', color: t.color.textMuted, pointerEvents: 'none' }}>{formatTimecode(tick, comp.frameRate).slice(0, -3)}</span>)}
-            <span style={{ position: 'absolute', left: Math.max(32, Math.min(contentWidth - 32, inset + time * pixelsPerSecond)), top: 4, transform: 'translateX(-50%)', padding: '3px 5px', background: blue, color: '#FFFFFF', borderRadius: 4, fontSize: 10, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{formatTimecode(time, comp.frameRate)}</span>
+            {ticks.map(tick => <span key={tick} style={{ position: 'absolute', left: inset + tick * pixelsPerSecond, top: 0, height: '100%', borderLeft: `1px solid ${t.color.divider}`, padding: '8px 0 0 5px', boxSizing: 'border-box', fontSize: 11, fontVariantNumeric: 'tabular-nums', color: t.color.textSecondary, pointerEvents: 'none' }}>{formatTimecode(tick, comp.frameRate).slice(0, -3)}</span>)}
+            <span style={{ position: 'absolute', left: Math.max(32, Math.min(contentWidth - 32, inset + time * pixelsPerSecond)), top: 4, transform: 'translateX(-50%)', padding: '3px 5px', background: blue, color: '#FFFFFF', borderRadius: 5, fontSize: 11, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', pointerEvents: 'none' }}>{formatTimecode(time, comp.frameRate)}</span>
           </div>
         </div>
         {rows.map((row, index) => {
@@ -276,7 +276,7 @@ export function Timeline(props: Props) {
           const active = layer.id === selectedLayerId && (!property || property === selectedProp);
           const source = sources?.get(layer.sourceLayerId);
           const value = property ? evaluateMotionLayer(layer, source ?? null, time, comp.camera.fov)[property] : undefined;
-          const background = active ? t.color.accentSoft : property ? t.color.panel : '#F8F9FB';
+          const background = active ? t.color.accentSoft : property ? t.color.panel : '#F8F8F9';
           const grouped = new Map<number, typeof row.keys>();
           if (!property) for (const entry of row.keys) grouped.set(entry.keyframe.time, [...(grouped.get(entry.keyframe.time) ?? []), entry]);
           return <div key={`${layer.id}-${property ?? 'layer'}`} data-timeline-row={property ?? 'layer'} data-motion-layer-id={layer.id}
@@ -284,19 +284,19 @@ export function Timeline(props: Props) {
             <div style={{ position: 'sticky', left: 0, width: labelWidth, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', boxSizing: 'border-box', background, borderRight: `1px solid ${t.color.divider}`, zIndex: 6 }}>
               {!property && layer.properties.length > 0 ? <button type="button" aria-label={`${collapsed.has(layer.id) ? 'Expand' : 'Collapse'} ${layer.name} tracks`} aria-expanded={!collapsed.has(layer.id)}
                 onClick={() => setCollapsed(previous => { const next = new Set(previous); if (next.has(layer.id)) next.delete(layer.id); else next.add(layer.id); return next; })}
-                style={{ ...button, width: 16, height: 24, display: 'grid', placeItems: 'center', flexShrink: 0, color: t.color.textMuted }}><Icon name={collapsed.has(layer.id) ? 'chevR' : 'chevD'} size={11} color="currentColor" /></button> : <span style={{ width: property ? 26 : 16, flexShrink: 0 }} />}
+                style={{ ...button, width: 16, height: 24, display: 'grid', placeItems: 'center', flexShrink: 0, color: t.color.textMuted }}><Icon name={collapsed.has(layer.id) ? 'chevR' : 'chevD'} size={12} color="currentColor" /></button> : <span style={{ width: property ? 26 : 16, flexShrink: 0 }} />}
               <button type="button" aria-label={`Select ${layer.name}${property ? ` ${propertyLabel(property)}` : ''} in timeline`}
                 onClick={() => { props.onLayerSelect(layer.id, property); props.onSelection([]); }}
                 style={{ ...button, flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: property ? 400 : 600, color: layer.orphaned ? '#B45309' : 'inherit' }}>
                 {property ? propertyLabel(property) : layer.name}{!property && layer.orphaned ? ' · unlinked' : ''}
               </button>
-              {property && typeof value === 'number' && <span style={{ fontSize: 10, color: t.color.textMuted, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{formatValue(property, value)}</span>}
+              {property && typeof value === 'number' && <span style={{ fontSize: 11, color: t.color.textSecondary, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{formatValue(property, value)}</span>}
               {!property && layer.locked && <span aria-label={`${layer.name} locked`} title="Locked" style={{ display: 'flex', color: t.color.textMuted }}><Icon name="lock" size={12} color="currentColor" /></span>}
               {!property && !layer.properties.length && !layer.locked && <span title="Static layer" aria-label="Static layer" style={{ display: 'flex', color: t.color.textMuted }}><Icon name="diamond" size={12} color="currentColor" /></span>}
             </div>
             <div aria-label={`Timeline lane ${layer.name}${property ? ` ${propertyLabel(property)}` : ''}`} data-timeline-lane="true" data-row-index={index}
               onPointerDown={event => startLane(event, row)}
-              style={{ position: 'relative', width: contentWidth, flexShrink: 0, background: active ? '#F4F8FF' : property ? t.color.panel : '#F8F9FB', touchAction: 'none', cursor: 'crosshair' }}>
+              style={{ position: 'relative', width: contentWidth, flexShrink: 0, background: active ? '#F6F9FD' : property ? t.color.panel : '#F8F8F9', touchAction: 'none', cursor: 'crosshair' }}>
               {property ? row.keys.map(entry => marker([entry.ref], entry.keyframe, layer, property))
                 : [...grouped.values()].map(entries => marker(entries.map(entry => entry.ref), entries[0].keyframe, layer))}
             </div>

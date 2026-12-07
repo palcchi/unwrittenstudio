@@ -40,7 +40,7 @@ export function ComponentSection({ doc, selectedIds, change, goToMain }: Compone
   }>
     {context.kind === 'ordinary' ? null : <div style={styles.content} data-component-context={context.kind}>
       <div style={styles.name} title={context.kind === 'main' ? 'Main component' : context.main?.name ?? context.root.name}>
-        <Icon name="diamond" size={16} color="#8050C6" />
+        <Icon name="diamond" size={18} color="#8050C6" />
         <span style={styles.nameText}>{context.kind === 'main' ? 'Main component' : context.main?.name ?? context.root.name}</span>
         {context.kind === 'main' && <span style={styles.meta}>{context.instances} {context.instances === 1 ? 'instance' : 'instances'}</span>}
       </div>
@@ -53,9 +53,9 @@ export function ComponentSection({ doc, selectedIds, change, goToMain }: Compone
 }
 
 const styles: Record<string, CSSProperties> = {
-  content: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 },
-  name: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, minHeight: 24, fontSize: 12, fontWeight: 500, color: t.color.text },
+  content: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 },
+  name: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, minHeight: 36, padding: '0 10px', borderRadius: 8, background: t.color.field, fontSize: 13, fontWeight: 500, color: t.color.text },
   nameText: { flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-  actions: { display: 'flex', alignItems: 'center', gap: 2 },
+  actions: { display: 'flex', alignItems: 'center', gap: 4 },
   meta: { flexShrink: 0, fontSize: 11, lineHeight: '16px', color: t.color.textMuted, fontWeight: 400 },
 };

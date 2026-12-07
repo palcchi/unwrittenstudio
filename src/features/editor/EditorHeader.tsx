@@ -50,13 +50,13 @@ export function EditorHeader({ project, status, onHome, actions, menus }: Props)
 }
 
 const s = StyleSheet.create({
-  root: { paddingHorizontal: 12, paddingVertical: 7, backgroundColor: t.color.panel, borderBottomWidth: 1,
-    borderColor: t.color.divider, alignItems: 'center', flexDirection: 'row', minHeight: 48, gap: 12 },
+  root: { paddingHorizontal: 16, paddingVertical: 9, backgroundColor: t.color.panel, borderBottomWidth: 1,
+    borderColor: t.color.divider, alignItems: 'center', flexDirection: 'row', minHeight: t.layout.header, gap: 16 },
   compact: { paddingHorizontal: 8, paddingVertical: 4, gap: 6 },
   stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
   identity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, minWidth: 0 },
   name: { flex: 1, minWidth: 0, gap: 4, flexDirection: 'row', alignItems: 'center' },
-  title: { fontSize: 12, fontWeight: '600', color: t.color.text, flexShrink: 1 },
+  title: { fontSize: 13, fontWeight: '600', color: t.color.text, flexShrink: 1 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   menuBar: { flexDirection: 'row', gap: 2 },
 });
