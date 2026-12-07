@@ -13,6 +13,7 @@ export function MenuButton({
   selected,
   above,
   touch,
+  toolbar,
 }: MenuProps) {
   const anchor = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -68,7 +69,7 @@ export function MenuButton({
       <button
         ref={anchor}
         type="button"
-        className="editor-menu-trigger"
+        className={`editor-menu-trigger${toolbar ? ' is-toolbar' : ''}`}
         title={label}
         aria-label={label}
         aria-haspopup="menu"
@@ -93,17 +94,17 @@ export function MenuButton({
           alignItems: "center",
           justifyContent: "center",
           gap: 5,
-          height: touch ? 44 : 32,
-          minWidth: touch ? 44 : iconOnly ? 32 : compact ? 22 : undefined,
-          padding: iconOnly ? 0 : compact ? "0 3px" : "0 9px",
+          height: touch ? 44 : toolbar ? 40 : 36,
+          minWidth: touch ? 44 : iconOnly ? toolbar ? 40 : 36 : compact ? 20 : undefined,
+          padding: iconOnly ? 0 : compact ? "0 3px" : "0 10px",
           border: 0,
-          borderRadius: 6,
-          ...(selected ? { background: t.color.accentSoft, color: t.color.accentText } : {}),
+          borderRadius: toolbar ? 10 : 8,
+          ...(selected ? { background: t.color.panel, color: t.color.text, boxShadow: t.shadow.raised } : {}),
           cursor: "pointer",
           font: "12px Inter, sans-serif",
         }}
       >
-        {icon && <Icon name={icon} size={compact && !iconOnly && !touch ? 12 : 16} color="currentColor" />}
+        {icon && <Icon name={icon} size={compact && !iconOnly && !touch ? 12 : toolbar ? 20 : 18} color="currentColor" />}
         {!compact && !iconOnly && label}
       </button>
       {position &&

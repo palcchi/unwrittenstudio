@@ -7,6 +7,7 @@ import { layerTextRuns } from '../../domain/design/text';
 import type { Composition } from '../../domain/motion/composition';
 import type { CanvasView } from '../editor/session';
 import { EditorToolbar, ToolbarButton, ToolbarDivider, WorkspaceModeSwitch } from '../editor/EditorToolbar';
+import { MenuButton } from '../editor/MenuButton';
 
 type Props = {
   doc: DesignDocument;
@@ -217,11 +218,13 @@ export function MotionCanvas(props: Props) {
           <ToolbarDivider />
           <ToolbarButton label="Select" icon="move" title="Select (V)" selected={!hand} onClick={() => setHand(false)} />
           <ToolbarButton label="Pan canvas" icon="hand" title="Pan canvas (H or Space + drag)" selected={hand} onClick={() => setHand(true)} />
-          <ToolbarButton label="Fit all frames" icon="fitPage" title="Fit all frames (Shift+1)" onClick={() => fit(false)} />
-          <ToolbarButton label="Fit active frame" icon="fitFrame" title="Fit active frame (Shift+2)" onClick={() => fit(true)} />
           <ToolbarDivider />
-          <ToolbarButton label="Zoom preview out" icon="minus" title={`Zoom out · ${Math.round(view.zoom * 100)}%`} onClick={() => zoomBy(1 / 1.2)} />
-          <ToolbarButton label="Zoom preview in" icon="plus" title={`Zoom in · ${Math.round(view.zoom * 100)}%`} onClick={() => zoomBy(1.2)} />
+          <MenuButton label={`Zoom (${Math.round(view.zoom * 100)}%)`} icon="zoom" iconOnly toolbar above items={[
+            { label: 'Zoom preview in', icon: 'plus', shortcut: '+', action: () => zoomBy(1.2), group: `Canvas zoom · ${Math.round(view.zoom * 100)}%` },
+            { label: 'Zoom preview out', icon: 'minus', shortcut: '−', action: () => zoomBy(1 / 1.2) },
+            { label: 'Fit all frames', icon: 'fitPage', shortcut: 'Shift+1', separator: true, action: () => fit(false) },
+            { label: 'Fit active frame', icon: 'fitFrame', shortcut: 'Shift+2', action: () => fit(true) },
+          ]} />
         </EditorToolbar>
       </div>
     </div>

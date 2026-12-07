@@ -3,7 +3,7 @@ import type { AutoLayout, DesignDocument, DesignLayer, LayoutSizing } from '../.
 import { layerState } from '../../domain/design/geometry';
 import { canFillLayoutAxis, defaultAutoLayout, getAutoLayout, type LayoutAxis } from '../../domain/design/layout';
 import { tokens as t } from '../../theme/tokens';
-import type { IconName } from '../../theme/icons';
+import { Icon, type IconName } from '../../theme/icons';
 import { EditorButton, InspectorSection, PropertyField, SegmentedControl } from '../editor/EditorControls';
 
 export type AutoLayoutSectionProps = {
@@ -58,6 +58,7 @@ export function AutoLayoutSection({ doc, selectedIds, update, begin, end }: Auto
         {layout && <option value="hug">Hug</option>}
         {parentLayout && <option value="fill" disabled={!canFillLayoutAxis(doc, layer, axis)}>Fill</option>}
       </select>
+      <span style={styles.chevron}><Icon name="chevD" size={12} /></span>
     </label>)}
   </div>;
   return <InspectorSection title={container ? 'Auto layout' : 'Layout sizing'} action={container
@@ -76,6 +77,7 @@ export function AutoLayoutSection({ doc, selectedIds, update, begin, end }: Auto
               onChange={event => patchLayout({ align: event.target.value as AutoLayout['align'] })}>
               <option value="start">Start</option><option value="center">Center</option><option value="end">End</option>
             </select>
+            <span style={styles.chevron}><Icon name="chevD" size={12} /></span>
           </label>
         </div>
         <span style={styles.label}>Padding</span>
@@ -96,9 +98,10 @@ export function AutoLayoutSection({ doc, selectedIds, update, begin, end }: Auto
 const styles: Record<string, CSSProperties> = {
   content: { display: 'flex', flexDirection: 'column', gap: 8 },
   row: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 },
-  label: { fontSize: 11, color: t.color.textMuted },
-  sizing: { display: 'flex', alignItems: 'center', flex: 1, minWidth: 0, borderRadius: 6, background: t.color.field },
-  axis: { width: 26, flexShrink: 0, textAlign: 'center', fontSize: 11, color: t.color.textMuted },
-  alignment: { display: 'flex', flex: 1, alignItems: 'center', gap: 6, minWidth: 0 },
-  select: { flex: 1, minWidth: 0, width: '100%', height: 32, padding: '4px 6px', font: 'inherit', fontSize: 12, color: t.color.text, background: t.color.field, border: '1px solid transparent', borderRadius: 6, outlineColor: t.color.accent },
+  label: { fontSize: 12, color: t.color.textSecondary, marginTop: 2 },
+  sizing: { position: 'relative', display: 'flex', alignItems: 'center', flex: 1, minWidth: 0, borderRadius: 8, background: t.color.field },
+  axis: { width: 30, flexShrink: 0, textAlign: 'center', fontSize: 12, color: t.color.textSecondary },
+  alignment: { position: 'relative', display: 'flex', flex: 1, alignItems: 'center', gap: 6, minWidth: 0 },
+  select: { appearance: 'none', flex: 1, minWidth: 0, width: '100%', height: 36, padding: '4px 30px 4px 8px', font: 'inherit', fontSize: 13, color: t.color.text, background: t.color.field, border: '1px solid transparent', borderRadius: 8, outlineColor: t.color.accent },
+  chevron: { pointerEvents: 'none', display: 'flex', alignItems: 'center', position: 'absolute', right: 10, top: 0, bottom: 0 },
 };

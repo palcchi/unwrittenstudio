@@ -14,7 +14,7 @@ export function ToolbarButton({ label, icon, onClick, selected, disabled, title 
 }) {
   return <button type="button" className="editor-toolbar-button" aria-label={label} aria-pressed={selected}
     title={title ?? label} disabled={disabled} onClick={onClick}>
-    <Icon name={icon} size={16} color="currentColor" />
+    <Icon name={icon} size={20} color="currentColor" />
   </button>;
 }
 
@@ -41,7 +41,7 @@ export function WorkspaceModeSwitch({ mode, onSwitch, switchDisabled }: {
       aria-selected={mode === value} disabled={mode !== value && switchDisabled}
       title={value === 'Motion' && mode !== value && switchDisabled ? 'Motion — select a frame first' : value}
       onClick={() => { if (mode !== value) onSwitch(); }}>
-      <Icon name={value === 'Design' ? 'pen' : 'motion'} size={16} color="currentColor" />
+      <Icon name={value === 'Design' ? 'design' : 'motion'} size={20} color="currentColor" />
     </button>)}
   </div>;
 }

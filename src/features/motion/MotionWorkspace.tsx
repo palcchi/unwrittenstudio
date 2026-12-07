@@ -30,7 +30,7 @@ const INTERPS: Interpolation[] = ['linear', 'hold', 'ease-in', 'ease-out', 'ease
 
 export function MotionWorkspace({ project, durable, onChange, history, onBack, onDesign, initialFrame, initialPage, onFrameChange }: Props) {
   const { width: winW, height: winH } = useWindowDimensions();
-  const narrow = winW < 900;
+  const narrow = winW < 1024;
   const initialPageId = project.design.layers.find(layer => layer.id === initialFrame)?.pageId ?? initialPage ?? project.design.pages[0].id;
   const initialSession = readPageSession(project.design.id, initialPageId);
   const initialFrames = new Set(pageLayers(project.design, initialPageId).filter(layer => layer.type === 'frame').map(layer => layer.id));
@@ -247,7 +247,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
       <Text style={s.h}>No composition yet</Text>
       <Text style={s.muted}>Create a frame in Design, then open it here as a composition.</Text>
       {summaries.map(({ frame }) => <EditorButton key={frame.id} label={`Animate ${frame.name}`} onPress={() => openFrame(frame.id)} />)}
-      <div style={{ position: 'absolute', left: '50%', bottom: 12, transform: 'translateX(-50%)', maxWidth: 'calc(100% - 24px)' }}>
+      <div className="editor-canvas-dock">
         <EditorToolbar label="Motion tools"><WorkspaceModeSwitch mode="Motion" onSwitch={() => onDesign()} /></EditorToolbar>
       </div>
     </View>
@@ -255,13 +255,13 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
 
   const motionLayerRow = (layer: MotionLayer) => (
     <Pressable key={layer.id} accessibilityRole="button" accessibilityLabel={`Select ${layer.name} in layers`} accessibilityState={{ selected: selectedLayerId === layer.id }} onPress={() => { setSelectedLayerId(layer.id); setSelectedKeys([]); }} style={[s.layerRow, selectedLayerId === layer.id && s.layerSel]}>
-      <Icon name={sources.get(layer.sourceLayerId)?.type === 'text' ? 'text' : 'rect'} size={14} color={t.color.textSecondary} />
+      <Icon name={sources.get(layer.sourceLayerId)?.type === 'text' ? 'text' : 'rect'} size={16} color={t.color.textSecondary} />
       <Text style={[s.layerName, selectedLayerId === layer.id && s.layerNameOn, layer.orphaned && { color: t.color.danger }]} numberOfLines={1}>{layer.name}{layer.orphaned ? sources.has(layer.sourceLayerId) ? ' · unlinked' : ' · deleted' : ''}</Text>
       <Pressable onPress={event => { event.stopPropagation(); patchLayer(layer.id, previous => ({ ...previous, visible: !previous.visible })); }} style={s.eyeHit} accessibilityRole="button" accessibilityLabel={layer.visible ? `Hide ${layer.name} in preview` : `Show ${layer.name} in preview`}>
         <Icon name={layer.visible ? 'eye' : 'eyeOff'} size={14} color={layer.visible ? t.color.textSecondary : t.color.textMuted} />
       </Pressable>
       <Pressable onPress={event => { event.stopPropagation(); patchLayer(layer.id, previous => ({ ...previous, locked: !previous.locked })); }} style={s.eyeHit} accessibilityRole="button" accessibilityLabel={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}>
-        <Icon name={layer.locked ? 'lock' : 'unlock'} size={11} color={layer.locked ? t.color.text : t.color.textMuted} />
+        <Icon name={layer.locked ? 'lock' : 'unlock'} size={13} color={layer.locked ? t.color.text : t.color.textMuted} />
       </Pressable>
     </Pressable>
   );
@@ -269,7 +269,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
     <View style={[s.left, narrow && s.overlayPanel, narrow && { maxHeight: winH * 0.65 }]}>
       <View style={s.panelTitleRow}><Text style={s.panelTitle}>Layers</Text>{narrow && <EditorButton label="Close layers" icon="x" iconOnly onPress={() => setShowBrowser(false)} />}</View>
       <View style={s.searchBox}>
-        <Icon name="search" size={13} color={t.color.textMuted} />
+        <Icon name="search" size={16} color={t.color.textMuted} />
         <TextInput value={layerQuery} onChangeText={setLayerQuery} placeholder="Search layers" placeholderTextColor={t.color.textMuted} style={s.searchInput} accessibilityLabel="Search layers" />
       </View>
       <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
@@ -281,15 +281,15 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
           if (query && !frame.name.toLowerCase().includes(query) && !children.some(layer => layer.name.toLowerCase().includes(query))) return null;
           return <View key={frame.id}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Open frame ${frame.name} in Motion`} accessibilityState={{ selected: active }} onPress={() => openFrame(frame.id)} style={[s.compRow, active && s.compSel]}>
-              <Icon name={active ? 'chevD' : 'chevR'} size={10} color={t.color.textMuted} />
-              <Icon name="frame" size={14} color={active ? t.color.accentText : t.color.textSecondary} />
+              <Icon name={active ? 'chevD' : 'chevR'} size={12} color={t.color.textMuted} />
+              <Icon name="frame" size={16} color={t.color.textSecondary} />
               <Text style={[s.compName, active && s.compNameOn]} numberOfLines={1}>{frame.name}</Text>
             </Pressable>
             {active && <View style={s.layerTree}>
               {[...children].reverse().filter(layer => !query || layer.name.toLowerCase().includes(query)).map(source => {
                 const motion = comp.layers.find(layer => layer.sourceLayerId === source.id && !layer.orphaned);
                 return motion ? motionLayerRow(motion) : <View key={source.id} style={s.layerRow}>
-                  <Icon name={source.type === 'text' ? 'text' : 'rect'} size={14} color={t.color.textMuted} />
+                  <Icon name={source.type === 'text' ? 'text' : 'rect'} size={16} color={t.color.textMuted} />
                   <Text numberOfLines={1} style={s.layerName}>{source.name}</Text><Text style={s.muted}>Static</Text>
                 </View>;
               })}
@@ -301,7 +301,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
           <Text style={[s.secLabel, { padding: 8, marginTop: 12 }]}>Unlinked animations</Text>
           {orphans.map(orphan => <View key={orphan.id}>
             <Pressable onPress={() => selectComposition(orphan)} style={[s.compRow, comp.id === orphan.id && s.compSel]} accessibilityRole="button" accessibilityLabel={`Open unlinked animation ${orphan.name}`}>
-              <Icon name="frame" size={14} color={t.color.danger} /><Text style={s.compName}>{orphan.name}</Text>
+              <Icon name="frame" size={16} color={t.color.danger} /><Text style={s.compName}>{orphan.name}</Text>
             </Pressable>
             {comp.id === orphan.id && <View style={s.layerTree}>{orphan.layers.map(motionLayerRow)}</View>}
           </View>)}
@@ -323,9 +323,9 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
       {narrow && <View style={s.panelTitleRow}><Text style={s.panelTitle}>Inspector</Text><EditorButton label="Close inspector" icon="x" iconOnly onPress={() => setShowInspector(false)} /></View>}
       <View style={s.tabs}><SegmentedControl variant="tabs" label="Motion inspector tabs" value={inspectorTab} onChange={setInspectorTab}
         options={[{ value: 'properties', label: 'Properties' }, { value: 'effects', label: 'Effects' }]} /></View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
         <View style={s.selectionHeading}>
-          <Icon name={selMotion ? sources.get(selMotion.sourceLayerId)?.type === 'text' ? 'text' : 'rect' : 'frame'} size={16} color={t.color.textSecondary} />
+          <Icon name={selMotion ? sources.get(selMotion.sourceLayerId)?.type === 'text' ? 'text' : 'rect' : 'frame'} size={18} color={t.color.textSecondary} />
           <Text style={s.selName} numberOfLines={1}>{selMotion?.name ?? comp.name}</Text>
           {selMotion?.locked && <Icon name="lock" size={14} color={t.color.textMuted} />}
         </View>
@@ -336,7 +336,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
             <View style={s.interpWrap}>{['#263449', '#697DF8', '#EE725A', '#37B79A', '#FFFFFF'].map(color =>
               <Pressable key={color} disabled={selMotion.locked} accessibilityRole="button" accessibilityLabel={`Apply color ${color}`}
                 accessibilityState={{ selected: selMotion.fillOverride === color }} onPress={() => patchLayer(selMotion.id, l => ({ ...l, fillOverride: color }))}
-                style={{ width: 28, height: 28, borderRadius: 2, backgroundColor: color, borderWidth: selMotion.fillOverride === color ? 3 : 1, borderColor: selMotion.fillOverride === color ? t.color.accent : t.color.divider }} />
+                style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: color, borderWidth: selMotion.fillOverride === color ? 3 : 1, borderColor: selMotion.fillOverride === color ? t.color.accent : t.color.divider }} />
             )}<EditorButton label="Restore design color" icon="undo" iconOnly disabled={!selMotion.fillOverride || selMotion.locked} onPress={() => patchLayer(selMotion.id, l => ({ ...l, fillOverride: undefined }))} /></View>
           </> : <Text style={s.note}>Select a layer to apply a color overlay.</Text>
         ) : <>
@@ -409,20 +409,24 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.tlHead}>
           {!narrow && <Text numberOfLines={1} style={s.tlTitle}>{comp.name}</Text>}
           <View style={s.transport}>
-            <EditorButton label={autoKey ? 'Auto-key on' : 'Auto-key off'} icon="diamond" iconOnly selected={autoKey} onPress={() => setAutoKey(value => !value)} />
-            <View style={s.controlDivider} />
-            <EditorButton label="Go to start" icon="skipBack" iconOnly onPress={() => { setPlaying(false); setTime(0); }} />
-            <EditorButton label="Previous frame" icon="chevL" iconOnly onPress={() => stepFrame(-1)} />
-            <EditorButton label={playing ? 'Pause' : 'Play'} icon={playing ? 'pause' : 'play'} iconOnly primary onPress={() => setPlaying((p) => !p)} />
-            <EditorButton label="Next frame" icon="chevR" iconOnly onPress={() => stepFrame(1)} />
-            <EditorButton label="Stop" icon="stop" iconOnly onPress={() => setPlaying(false)} />
-            <EditorButton label="Go to end" icon="skipFwd" iconOnly onPress={() => { setPlaying(false); setTime(comp.duration); }} />
-            <View style={s.controlDivider} />
-            <EditorButton label={loop ? 'Loop on' : 'Loop off'} icon="sync" iconOnly selected={loop} onPress={() => setLoop((v) => !v)} />
-            <EditorButton label={snap ? 'Snap on' : 'Snap off'} icon="magnet" iconOnly selected={snap} onPress={() => setSnap((v) => !v)} />
+            <View style={s.controlGroup}>
+              <EditorButton label={autoKey ? 'Auto-key on' : 'Auto-key off'} icon="diamond" iconOnly selected={autoKey} onPress={() => setAutoKey(value => !value)} />
+            </View>
+            <div className="motion-playback" role="group" aria-label="Playback controls" style={{ display: 'flex', alignItems: 'center', gap: 2, padding: 3, borderRadius: 11, background: t.color.field }}>
+              <EditorButton label="Go to start" icon="skipBack" iconOnly onPress={() => { setPlaying(false); setTime(0); }} />
+              <EditorButton label="Previous frame" icon="chevL" iconOnly onPress={() => stepFrame(-1)} />
+              <EditorButton label={playing ? 'Pause' : 'Play'} icon={playing ? 'pause' : 'play'} iconOnly primary onPress={() => setPlaying((p) => !p)} />
+              <EditorButton label="Next frame" icon="chevR" iconOnly onPress={() => stepFrame(1)} />
+              <EditorButton label="Stop" icon="stop" iconOnly onPress={() => setPlaying(false)} />
+              <EditorButton label="Go to end" icon="skipFwd" iconOnly onPress={() => { setPlaying(false); setTime(comp.duration); }} />
+            </div>
+            <View style={s.controlGroup}>
+              <EditorButton label={loop ? 'Loop on' : 'Loop off'} icon="sync" iconOnly selected={loop} onPress={() => setLoop((v) => !v)} />
+              <EditorButton label={snap ? 'Snap on' : 'Snap off'} icon="magnet" iconOnly selected={snap} onPress={() => setSnap((v) => !v)} />
+            </View>
           </View>
           <View style={s.tlRight}>
-            <span aria-label="Current time" title={`${comp.frameRate} FPS`} style={{ font: '11px Inter, sans-serif', fontVariantNumeric: 'tabular-nums', color: t.color.textSecondary, whiteSpace: 'nowrap', marginRight: 8 }}>{fmtClock(time, comp.frameRate)} <span style={{ color: t.color.textMuted }}> / {fmtClock(comp.duration, comp.frameRate)} · Frame {secondsToFrame(time, comp.frameRate)}</span></span>
+            <span aria-label="Current time" title={`${comp.frameRate} FPS`} style={{ font: '12px Inter, sans-serif', fontVariantNumeric: 'tabular-nums', color: t.color.text, whiteSpace: 'nowrap', marginRight: 8 }}>{fmtClock(time, comp.frameRate)} <span style={{ color: t.color.textMuted }}> / {fmtClock(comp.duration, comp.frameRate)} · Frame {secondsToFrame(time, comp.frameRate)}</span></span>
             <View style={s.controlDivider} />
             <EditorButton label="Zoom timeline out" icon="minus" iconOnly onPress={() => setTlZoom((z) => Math.max(0.5, z - 0.25))} />
             <Text accessibilityLabel="Timeline zoom" style={s.tlZoom}>{Math.round(tlZoom * 100)}%</Text>
@@ -506,58 +510,58 @@ function Disclosure({ title, children, defaultOpen = false }: { title: string; c
 }
 
 function CompactSelect({ label, caption, value, onChange, options, disabled }: { label: string; caption?: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; disabled?: boolean }) {
-  return <label style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '8px 0', minWidth: 0, font: '11px Inter, sans-serif', color: t.color.textSecondary }}>
+  return <label style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '8px 0', minWidth: 0, font: '12px Inter, sans-serif', color: t.color.textSecondary }}>
     {caption ?? label}
-    <select aria-label={label} disabled={disabled} value={value} onChange={event => onChange(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', minHeight: 32, border: `1px solid ${t.color.divider}`, borderRadius: 6, padding: '0 8px', background: t.color.panel, font: '12px Inter, sans-serif', color: t.color.text, outlineColor: t.color.accent }}>
+    <select aria-label={label} disabled={disabled} value={value} onChange={event => onChange(event.target.value)} style={{ width: '100%', boxSizing: 'border-box', minHeight: 36, border: '1px solid transparent', borderRadius: 8, padding: '0 10px', background: t.color.field, font: '13px Inter, sans-serif', color: t.color.text, outlineColor: t.color.accent }}>
       {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
   </label>;
 }
 
 const s = StyleSheet.create({
-  layerTree: { paddingLeft: 14 },
-  disclosure: { borderTopWidth: 1, borderColor: t.color.dividerSoft, marginTop: 12 },
-  disclosureTitle: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  layerTree: { paddingLeft: 14, paddingRight: 4 },
+  disclosure: { borderTopWidth: 1, borderColor: t.color.dividerSoft, marginTop: 16 },
+  disclosureTitle: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.12)', zIndex: 25 },
-  panelTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40, paddingHorizontal: 12 },
-  panelTitle: { fontSize: 12, fontWeight: '600', color: t.color.text },
+  panelTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, paddingHorizontal: 16 },
+  panelTitle: { fontSize: 13, fontWeight: '600', color: t.color.text },
   root: { flex: 1, flexDirection: 'column', backgroundColor: '#FFFFFF' },
   header: { height: 56, backgroundColor: t.color.panel, borderBottomWidth: 1, borderColor: t.color.divider, flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16 },
   body: { flex: 1, flexDirection: 'row', minHeight: 0 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 6, marginHorizontal: 12, paddingHorizontal: 8, height: 32, backgroundColor: t.color.field },
-  searchInput: { flex: 1, fontSize: 12, color: t.color.text, outlineStyle: 'none' as never },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, marginHorizontal: 12, paddingHorizontal: 10, height: 36, backgroundColor: t.color.field },
+  searchInput: { flex: 1, fontSize: 13, color: t.color.text, outlineStyle: 'none' as never },
   mainColumn: { flex: 1, minWidth: 0 },
   workRow: { flex: 1, flexDirection: 'row', minHeight: 0 },
   left: { width: 240, backgroundColor: t.color.panel, borderRightWidth: 1, borderColor: t.color.divider },
-  secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, minHeight: 36, marginTop: 6 },
-  secLabel: { fontSize: 12, fontWeight: '600', color: t.color.text },
-  compRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, minHeight: 32 },
+  secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, minHeight: 40, marginTop: 8 },
+  secLabel: { fontSize: 13, fontWeight: '600', color: t.color.text },
+  compRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, minHeight: 34, marginHorizontal: 4, borderRadius: 6 },
   compSel: { backgroundColor: t.color.field },
-  compName: { flex: 1, fontSize: 12, color: t.color.text, fontWeight: '500' },
+  compName: { flex: 1, fontSize: 13, color: t.color.text, fontWeight: '500' },
   compNameOn: { color: t.color.text, fontWeight: '600' },
-  layerRow: { flexDirection: 'row', gap: 8, minHeight: 32, paddingHorizontal: 8, alignItems: 'center' },
+  layerRow: { flexDirection: 'row', gap: 8, minHeight: 34, paddingHorizontal: 8, alignItems: 'center', borderRadius: 6 },
   layerSel: { backgroundColor: t.color.selected },
-  layerName: { fontSize: 12, color: t.color.text, flex: 1 },
+  layerName: { fontSize: 13, color: t.color.text, flex: 1 },
   layerNameOn: { color: t.color.text, fontWeight: '600' },
   center: { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: '#FFFFFF', overflow: 'hidden' },
   orphanBadge: { fontSize: 11, color: t.color.danger, backgroundColor: t.color.dangerSoft, paddingHorizontal: 12, paddingVertical: 6 },
-  right: { width: 280, backgroundColor: t.color.panel, borderLeftWidth: 1, borderColor: t.color.divider, overflow: 'hidden' },
-  tabs: { paddingHorizontal: 8, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
+  right: { width: 304, backgroundColor: t.color.panel, borderLeftWidth: 1, borderColor: t.color.divider, overflow: 'hidden' },
+  tabs: { padding: 12, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
   selectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingTop: 4 },
-  selName: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '600', color: t.color.text },
+  selName: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: '600', color: t.color.text },
   selType: { fontSize: 11, color: t.color.textSecondary, marginTop: 0, marginBottom: 4 },
-  groupTitle: { fontSize: 12, fontWeight: '600', color: t.color.text, marginTop: 12, marginBottom: 12, paddingTop: 16, borderTopWidth: 1, borderColor: t.color.dividerSoft },
+  groupTitle: { fontSize: 13, fontWeight: '600', color: t.color.text, marginTop: 16, marginBottom: 12, paddingTop: 16, borderTopWidth: 1, borderColor: t.color.dividerSoft },
   grid2: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, minHeight: 32 },
-  actionStatus: { flex: 1, minWidth: 0, fontSize: 11, color: t.color.textMuted },
-  actionHeading: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '600', color: t.color.text },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, minHeight: 36 },
+  actionStatus: { flex: 1, minWidth: 0, fontSize: 12, color: t.color.textSecondary },
+  actionHeading: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: '600', color: t.color.text },
   keyTime: { fontSize: 11, fontVariant: ['tabular-nums'], color: t.color.textMuted },
-  fieldBox: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: t.color.field, borderRadius: 6, paddingHorizontal: 8, minHeight: 32 },
+  fieldBox: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: t.color.field, borderRadius: 8, paddingHorizontal: 10, minHeight: 36 },
   fieldK: { flexShrink: 0, fontSize: 11, color: t.color.textSecondary, minWidth: 12 },
-  fieldV: { width: 0, flex: 1, minWidth: 0, fontSize: 12, fontVariant: ['tabular-nums'], color: t.color.text, outlineStyle: 'none' as never },
-  field: { fontSize: 11, color: t.color.textSecondary, marginTop: 10, marginBottom: 5 },
-  input: { minWidth: 0, minHeight: 32, borderWidth: 1, borderColor: 'transparent', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 7, fontSize: 12, color: t.color.text, backgroundColor: t.color.field },
-  interpWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 8 },
+  fieldV: { width: 0, flex: 1, minWidth: 0, fontSize: 13, fontVariant: ['tabular-nums'], color: t.color.text, outlineStyle: 'none' as never },
+  field: { fontSize: 12, color: t.color.textSecondary, marginTop: 12, marginBottom: 8 },
+  input: { minWidth: 0, minHeight: 36, borderWidth: 1, borderColor: 'transparent', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13, color: t.color.text, backgroundColor: t.color.field },
+  interpWrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 },
   graph: { width: 240, minHeight: 116, alignSelf: 'center', backgroundColor: '#FFFFFF', marginTop: 8, paddingBottom: 8 },
   brand: { fontSize: 14, fontWeight: '600', color: t.color.text },
   h: { fontSize: 13, color: t.color.text, fontWeight: '600', marginBottom: 8 },
@@ -567,18 +571,19 @@ const s = StyleSheet.create({
   kfText: { fontSize: 11, color: t.color.text, flex: 1 },
   link: { fontSize: 11, color: t.color.text, fontWeight: '600' },
   note: { fontSize: 11, lineHeight: 16, color: t.color.textMuted, marginTop: 10 },
-  timeline: { height: 260, backgroundColor: t.color.panel, borderTopWidth: 1, borderColor: t.color.divider, paddingBottom: 6, overflow: 'hidden' },
-  tlHead: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 48, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
-  tlTitle: { marginRight: 4, maxWidth: 120, fontSize: 12, fontWeight: '600', color: t.color.text },
+  timeline: { height: 276, backgroundColor: t.color.panel, borderTopWidth: 1, borderColor: t.color.divider, paddingBottom: 6, overflow: 'hidden' },
+  tlHead: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 60, borderBottomWidth: 1, borderColor: t.color.dividerSoft },
+  tlTitle: { marginRight: 4, maxWidth: 120, fontSize: 13, fontWeight: '600', color: t.color.text },
   timelineSummary: { fontSize: 11, color: t.color.textMuted, paddingHorizontal: 10, marginVertical: 4 },
   trackScroller: { flex: 1, backgroundColor: '#FAFAFA', borderLeftWidth: 1, borderColor: t.color.divider },
-  transport: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  transport: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  controlGroup: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 3, borderRadius: 11, backgroundColor: t.color.field },
   tBtn: { minWidth: 30, minHeight: 30, paddingHorizontal: 6, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
   play: { width: 30, height: 30, borderRadius: 2, backgroundColor: t.color.brand, alignItems: 'center', justifyContent: 'center' },
   playTouch: { width: 44, height: 44 },
   tlRight: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2, paddingLeft: 8 },
   tlTime: { fontSize: 11, fontVariant: ['tabular-nums'], color: t.color.textSecondary, marginRight: 8 },
-  tlZoom: { fontSize: 11, fontVariant: ['tabular-nums'], minWidth: 36, textAlign: 'center', color: t.color.textSecondary },
+  tlZoom: { fontSize: 12, fontVariant: ['tabular-nums'], minWidth: 36, textAlign: 'center', color: t.color.textSecondary },
   controlDivider: { width: 1, height: 16, backgroundColor: t.color.divider, marginHorizontal: 4 },
   zoomStep: { paddingVertical: 4, paddingHorizontal: 4 },
   trackHead: { justifyContent: 'center', gap: 2 },

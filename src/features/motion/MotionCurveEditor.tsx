@@ -189,7 +189,7 @@ export function MotionCurveEditor(props: MotionCurveEditorProps) {
     </svg>
     {!start ? <p style={styles.note}>Select a keyframe</p> : !end ? <div style={styles.emptySegment}>
       <span style={styles.note} title="The incoming transition belongs to the previous keyframe.">Last keyframe</span>
-      {selectedIndex > 0 && <button type="button" className="editor-toolbar-button" aria-label="Edit previous transition" title="Edit previous transition" onClick={() => props.onSelectKeyframe(keyframes[selectedIndex - 1].id, keyframes[selectedIndex - 1].time)}><Icon name="chevL" size={16} color="currentColor" /></button>}
+      {selectedIndex > 0 && <button type="button" className="editor-button is-icon" aria-label="Edit previous transition" title="Edit previous transition" onClick={() => props.onSelectKeyframe(keyframes[selectedIndex - 1].id, keyframes[selectedIndex - 1].time)}><Icon name="chevL" size={18} color="currentColor" /></button>}
     </div> : <>
       <div style={styles.segmentTitle}>Transition <span style={styles.metadata}>{formatTimecode(start.time, frameRate)} → {formatTimecode(end.time, frameRate)}</span></div>
       <label style={styles.label}>Easing
@@ -249,18 +249,18 @@ function CurveNumber({ label, value, disabled, begin, change, end }: { label: ke
 }
 
 const styles: Record<string, CSSProperties> = {
-  root: { minWidth: 0, marginTop: 12, font: '12px Inter, sans-serif', color: t.color.text },
+  root: { minWidth: 0, marginTop: 16, font: '13px Inter, sans-serif', color: t.color.text },
   heading: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, fontWeight: 600 },
-  metadata: { fontSize: 10, fontWeight: 400, fontVariantNumeric: 'tabular-nums', color: t.color.textMuted, marginLeft: 'auto', whiteSpace: 'nowrap' },
+  metadata: { fontSize: 11, fontWeight: 400, fontVariantNumeric: 'tabular-nums', color: t.color.textMuted, marginLeft: 'auto', whiteSpace: 'nowrap' },
   help: { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 24, borderRadius: 4, outlineColor: BLUE, cursor: 'help' },
-  note: { fontSize: 11, fontWeight: 400, lineHeight: 1.5, color: t.color.textMuted, margin: '8px 0' },
-  graph: { display: 'block', width: '100%', height: 'auto', background: '#F8F9FB', border: `1px solid ${t.color.divider}`, borderRadius: 6, boxSizing: 'border-box', overflow: 'visible' },
+  note: { fontSize: 12, fontWeight: 400, lineHeight: 1.5, color: t.color.textMuted, margin: '8px 0' },
+  graph: { display: 'block', width: '100%', height: 'auto', background: t.color.field, border: `1px solid ${t.color.dividerSoft}`, borderRadius: 10, boxSizing: 'border-box', overflow: 'visible' },
   axis: { font: '9px Inter, sans-serif', fill: t.color.textMuted },
   segmentTitle: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 16, fontWeight: 600 },
-  label: { display: 'flex', flexDirection: 'column', gap: 6, color: t.color.textSecondary, fontSize: 11, margin: '8px 0' },
-  select: { width: '100%', minHeight: 32, border: `1px solid ${t.color.divider}`, borderRadius: 6, background: t.color.panel, padding: '0 8px', font: '12px Inter, sans-serif', color: t.color.text, outlineColor: BLUE },
+  label: { display: 'flex', flexDirection: 'column', gap: 8, color: t.color.textSecondary, fontSize: 12, margin: '12px 0' },
+  select: { width: '100%', minHeight: 36, border: '1px solid transparent', borderRadius: 8, background: t.color.field, padding: '0 10px', font: '13px Inter, sans-serif', color: t.color.text, outlineColor: BLUE },
   fields: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 },
-  numberLabel: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, background: t.color.field, borderRadius: 6, color: t.color.textSecondary, fontSize: 10, padding: '0 8px', minHeight: 32 },
-  number: { width: '100%', minWidth: 0, border: 0, background: 'transparent', color: t.color.text, font: '12px Inter, sans-serif', fontVariantNumeric: 'tabular-nums', padding: '5px 0', outlineColor: BLUE },
+  numberLabel: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, background: t.color.field, borderRadius: 8, color: t.color.textSecondary, fontSize: 11, padding: '0 10px', minHeight: 36 },
+  number: { width: '100%', minWidth: 0, border: 0, background: 'transparent', color: t.color.text, font: '13px Inter, sans-serif', fontVariantNumeric: 'tabular-nums', padding: '6px 0', outlineColor: BLUE },
   emptySegment: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4 },
 };

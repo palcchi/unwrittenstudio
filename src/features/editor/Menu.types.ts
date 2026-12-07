@@ -18,4 +18,5 @@ export type MenuProps = {
   selected?: boolean;
   above?: boolean;
   touch?: boolean;
+  toolbar?: boolean;
 };

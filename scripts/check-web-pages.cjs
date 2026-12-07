@@ -391,6 +391,43 @@ const appRoute = (url) =>
       "page-specific color history, undo page creation, paste across pages, inherited visibility/locking, resize and numeric input safety",
     );
 
+    // Toolbar groups must remain reachable when sidebars switch to overlays.
+    // Exercise the moved viewport actions and keyboard controls against real UI.
+    const documentBeforeToolbar = (await saved()).design;
+    for (const width of [1024, 960, 390, 1440]) {
+      await p.setViewportSize({ width, height: 900 });
+      const toolbar = p.getByRole('toolbar', { name: 'Design tools', exact: true });
+      await toolbar.waitFor();
+      const box = await toolbar.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width + 1, 'toolbar stays inside viewport');
+      assert.ok(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'all toolbar groups remain visible');
+      if (width === 1024) {
+        for (let i = 0; i < 7; i++) await f('Resize sidebar').press('ArrowRight');
+        assert.ok(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'resizing the sidebar keeps the complete toolbar visible');
+        await p.screenshot({ path: path.join(artifacts, 'toolbar-design-tight.png') });
+        for (let i = 0; i < 7; i++) await f('Resize sidebar').press('ArrowLeft');
+      }
+      if (width === 390) await p.screenshot({ path: path.join(artifacts, 'toolbar-design-narrow.png') });
+    }
+    await p.getByRole('tab', { name: 'Prototype', exact: true }).press('Space');
+    assert.equal(await p.getByRole('tab', { name: 'Prototype', exact: true }).getAttribute('aria-selected'), 'true');
+    await p.getByRole('tab', { name: 'Design', exact: true }).press('Space');
+    await p.getByRole('button', { name: /^Zoom \(/ }).press('Space');
+    await p.getByRole('menuitem', { name: 'Fit page', exact: true }).press('Enter');
+    await expectFrameVisible('Design canvas', 'Frame 1 canvas');
+    await expectFrameVisible('Design canvas', 'Frame 2 canvas');
+    await f('Open in Motion').press('Space');
+    await f('Motion canvas').waitFor();
+    await p.getByRole('button', { name: /^Zoom \(/ }).press('Space');
+    await p.screenshot({ path: path.join(artifacts, 'toolbar-motion-zoom.png') });
+    await p.getByRole('menuitem', { name: 'Fit all frames', exact: true }).press('Enter');
+    await expectFrameVisible('Motion canvas', 'Frame 1 motion frame');
+    await expectFrameVisible('Motion canvas', 'Frame 2 motion frame');
+    await f('Back to Design').press('Space');
+    await f('Design canvas').waitFor();
+    assert.deepEqual((await saved()).design, documentBeforeToolbar);
+    console.log('responsive toolbar groups, keyboard workspace/inspector tabs, and shared zoom menus');
+
     const missingProjectUrl = new URL(p.url());
     missingProjectUrl.hash = "/project/not-in-storage/design?frame=missing";
     await p.goto(missingProjectUrl.href);

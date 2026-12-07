@@ -57,12 +57,13 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
         : <PropertyField label="Layer name" value={layer.name} disabled={disabled} onFocus={begin} onBlur={end} onChange={name => update({ name }, false)} />}
     </InspectorSection>
     <InspectorSection title="Position">
-      <View style={s.alignment}>{alignmentOptions.map(option =>
-        <EditorButton key={option.value} label={option.label} icon={option.icon} iconOnly disabled={disabled || !canAlign || managed?.position} onPress={() => align(option.value)} />)}</View>
+      <View style={s.alignment}>{[alignmentOptions.slice(0, 3), alignmentOptions.slice(3)].map((group, index) =>
+        <View key={index} style={s.alignmentGroup} accessibilityLabel={index === 0 ? 'Horizontal alignment' : 'Vertical alignment'}>{group.map(option =>
+          <EditorButton key={option.value} label={option.label} icon={option.icon} iconOnly disabled={disabled || !canAlign || managed?.position} onPress={() => align(option.value)} />)}</View>)}</View>
       <View style={ui.fieldRow}>{number('x', layer.x, 'Position X', 'X')}{number('y', layer.y, 'Position Y', 'Y')}</View>
       {managed?.position && <Text style={[ui.subtle, { marginBottom: 8 }]}>Auto layout</Text>}
       <View style={ui.fieldRow}>{number('rotation', layer.rotation, 'Rotation degrees', '°')}
-        <View style={[ui.row, { flex: 1, justifyContent: 'space-around' }]}>
+        <View style={s.flipGroup}>
           <EditorButton iconOnly icon="flipH" label="Flip horizontal" disabled={disabled || (multiple && !flip)} onPress={() => flip ? flip('x') : update({ scaleX: -layer.scaleX })} />
           <EditorButton iconOnly icon="flipV" label="Flip vertical" disabled={disabled || (multiple && !flip)} onPress={() => flip ? flip('y') : update({ scaleY: -layer.scaleY })} />
         </View></View>
@@ -75,7 +76,7 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
       </View>
       {allFrames && <View style={s.toggleRow}><Text style={s.label}>Clip content{mixed('clip') ? ' · Mixed' : ''}</Text>{multiple
         ? <View style={{ width: 108 }}><SegmentedControl label="Clip selected frames" disabled={disabled} value={mixed('clip') ? 'mixed' : layer.clip ? 'on' : 'off'} onChange={value => update({ clip: value === 'on' })} options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} /></View>
-        : <Switch accessibilityLabel="Clip content" disabled={disabled} value={!!layer.clip} onValueChange={clip => update({ clip })} thumbColor="#FFFFFF" trackColor={{ false: t.color.divider, true: t.color.primary }} />}</View>}
+        : <Switch accessibilityLabel="Clip content" disabled={disabled} value={!!layer.clip} onValueChange={clip => update({ clip })} thumbColor="#FFFFFF" trackColor={{ false: t.color.divider, true: t.color.text }} />}</View>}
     </InspectorSection>
     {layoutControls}
     {!multiple && layer.type === 'text' && <InspectorSection title="Typography">
@@ -105,12 +106,14 @@ export function DesignInspector({ canAlign = true, inheritedLocked = false, laye
   </ScrollView>;
 }
 const s = StyleSheet.create({
-  alignment: { flexDirection: 'row', justifyContent: 'space-between', gap: 4, marginBottom: 8 },
-  layerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  visibilityControl: { width: 68 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4, minHeight: 32 },
-  label: { fontSize: 12, color: t.color.text }, font: { minHeight: 32, paddingHorizontal: 10, borderRadius: 6, backgroundColor: t.color.field, marginBottom: 8, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  textContent: { backgroundColor: t.color.field, borderRadius: 6, padding: 10, fontSize: 12, lineHeight: 18, marginTop: 8, minHeight: 64, color: t.color.text, borderWidth: 1, borderColor: 'transparent' },
+  alignment: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  alignmentGroup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 3, borderRadius: 10, backgroundColor: t.color.field },
+  flipGroup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', backgroundColor: t.color.field, borderRadius: 8 },
+  layerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  visibilityControl: { width: 80 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4, minHeight: 36 },
+  label: { fontSize: 13, color: t.color.text }, font: { minHeight: 36, paddingHorizontal: 12, borderRadius: 8, backgroundColor: t.color.field, marginBottom: 8, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  textContent: { backgroundColor: t.color.field, borderRadius: 8, padding: 12, fontSize: 13, lineHeight: 19, marginTop: 8, minHeight: 76, color: t.color.text, borderWidth: 1, borderColor: 'transparent' },
   mixedSwatch: { position: 'absolute', inset: 0, backgroundColor: t.color.field, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: t.color.divider, borderRadius: 4 },
   mixedDash: { color: t.color.textSecondary, fontSize: 12 },
 });
