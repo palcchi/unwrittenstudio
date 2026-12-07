@@ -27,6 +27,15 @@ fs.mkdirSync(artifacts, { recursive: true });
     await page.goto(process.env.URL || 'http://localhost:8081');
     await page.getByRole('button', { name: 'Open Atelier — Creative portfolio' }).waitFor();
     await page.screenshot({ path: path.join(artifacts, 'portfolio-home.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Open in editor' }).click();
+    await page.getByLabel('Design canvas', { exact: true }).waitFor();
+    const atlas = await page.evaluate(() => JSON.parse(localStorage.getItem('unwritten.projects.v2')).projects.find(p => p.name === 'Atlas — Terra device concept'));
+    assert.ok(atlas, 'Figma reference creates a local project only after the user clicks');
+    assert.equal(atlas.design.layers.filter(layer => layer.type === 'image').length, 1, 'Figma image is imported as a single reference layer');
+    assert.ok(atlas.design.layers.find(layer => layer.type === 'image').image.src.startsWith('data:image/png;base64,'), 'reference is self-contained in portable backup');
+    await page.screenshot({ path: path.join(artifacts, 'portfolio-atlas-figma.png') });
+    await page.getByRole('tab', { name: 'Open in Motion', exact: true }).click();
+    await page.getByLabel('Motion canvas', { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log('Portfolio showcase: homepage, opt-in sample project, editable Design and Motion, and persisted project cards');
   } catch (error) {

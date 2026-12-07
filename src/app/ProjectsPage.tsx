@@ -5,6 +5,25 @@ import { sanitizeProjects } from '../storage/persistence';
 import { createId, createLayer, type DesignLayer } from '../domain/design/document';
 import { createProject, ensureComposition, syncProject, type Project } from '../domain/project/project';
 
+async function createAtlasReference(): Promise<Project> {
+  const source = `${import.meta.env.BASE_URL}portfolio/atlas-figma.png`;
+  const response = await fetch(source);
+  if (!response.ok) throw new Error('Atlas artwork was not found');
+  const blob = await response.blob();
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Failed to load reference image'));
+    reader.onerror = () => reject(new Error('Failed to load reference image'));
+    reader.readAsDataURL(blob);
+  });
+  const project = createProject('Atlas — Terra device concept');
+  const pageId = project.design.pages[0].id;
+  const frame: DesignLayer = { ...createLayer('frame', 1, null), id: createId('frame'), name: 'Atlas — Product exploration', pageId, parentId: null, x: 60, y: 60, width: 1080, height: 947, fill: '#C5C5C5', clip: true };
+  const artwork: DesignLayer = { ...createLayer('image', 1, frame.id), id: createId('layer'), name: 'Figma reference · raster image', pageId, parentId: frame.id, x: 0, y: 0, width: 1080, height: 947, fill: '#C5C5C5', image: { src: dataUrl, fit: 'contain', positionX: 50, positionY: 50, naturalWidth: 1080, naturalHeight: 947 } };
+  return ensureComposition({ ...project, design: { ...project.design, layers: [frame, artwork] } }, frame.id);
+}
+
+
 function createShowcase(): Project {
   let project = createProject('Atelier — Creative portfolio', true);
   const first = project.design.layers.find(layer => layer.id === 'frame-main')!;
@@ -58,6 +77,11 @@ export function ProjectsPage() {
     setProjects(previous => [project, ...previous]);
     open(project.id);
   };
+  const createFigmaDemo = async () => {
+    const sample = await createAtlasReference();
+    setProjects(previous => [sample, ...previous]);
+    open(sample.id);
+  };
   const importProjects = (incoming: unknown): number => {
     const clean = sanitizeProjects(incoming);
     if (!clean.length) return 0;
@@ -68,7 +92,7 @@ export function ProjectsPage() {
     });
     return clean.length;
   };
-  return (<HomeScreen projects={projects} onOpen={open} onCreate={create} onDemo={createDemo}
+  return (<HomeScreen projects={projects} onOpen={open} onCreate={create} onDemo={createDemo} onFigmaDemo={createFigmaDemo}
     onDuplicate={(id) => { const src = projects.find((p) => p.id === id); if (!src) return; const copy: Project = { ...JSON.parse(JSON.stringify(src)), id: createId('project'), name: src.name + ' copy', updatedAt: Date.now() }; setProjects((ps) => [copy, ...ps]); }}
     onDelete={(id) => setProjects((ps) => ps.filter((p) => p.id !== id))}
     onRename={(id, name) => setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, name, updatedAt: Date.now() } : p)))}
