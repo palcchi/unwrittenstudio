@@ -53,11 +53,10 @@ create policy "owner or editor can update project" on public.studio_projects
 create policy "only owner can delete project" on public.studio_projects
   for delete to authenticated using (owner_id = auth.uid());
 
+-- Owner can list members through a trusted backend endpoint; avoid circular RLS policy recursion.
 -- Membership management must run from a verified server endpoint, never direct arbitrary client inserts.
 create policy "member can see own membership" on public.studio_project_members
-  for select to authenticated using (user_id = auth.uid() or exists (
-    select 1 from public.studio_projects p where p.id = project_id and p.owner_id = auth.uid()
-  ));
+  for select to authenticated using (user_id = auth.uid());
 -- No client INSERT/UPDATE/DELETE membership policies: backend's privileged invite endpoint only.
 
 create policy "authorized member can read revisions" on public.studio_project_revisions
@@ -67,5 +66,19 @@ create policy "authorized member can read revisions" on public.studio_project_re
         select 1 from public.studio_project_members m where m.project_id = p.id and m.user_id = auth.uid()
       ))
   ));
+-- Prevent privilege escalation by changing the owning user directly through UPDATE.
+create or replace function public.studio_prevent_owner_change()
+returns trigger language plpgsql set search_path = '' as $
+begin
+  if new.owner_id is distinct from old.owner_id then
+    raise exception 'project ownership is immutable';
+  end if;
+  return new;
+end $;
+drop trigger if exists studio_project_owner_immutable on public.studio_projects;
+create trigger studio_project_owner_immutable
+  before update on public.studio_projects
+  for each row execute function public.studio_prevent_owner_change();
+
 -- Revision appends must be atomic with optimistic document version checks in a trusted RPC.
 -- Do not expose unrestricted revision INSERT from browser clients.

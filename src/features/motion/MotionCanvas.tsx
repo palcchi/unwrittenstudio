@@ -148,6 +148,7 @@ export function MotionCanvas(props: Props) {
           position: 'absolute', left: 0, top: 0, width: layer.width, height: layer.height,
           transform, transformOrigin: value ? '0 0' : `${layer.width / 2}px ${layer.height / 2}px`,
           opacity: value?.opacity ?? layer.opacity,
+          filter: motionEffectsCss(value?.motion.effects),
           borderRadius: layer.type === 'ellipse' ? '50%' : layer.cornerRadius,
           background: layer.type === 'text' || layer.type === 'group' ? 'transparent' : value?.motion.fillOverride ?? layer.fill,
           border: `${layer.strokeWidth}px solid ${layer.stroke}`, boxSizing: 'border-box',

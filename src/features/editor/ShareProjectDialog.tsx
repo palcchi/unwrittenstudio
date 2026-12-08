@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Project } from '../../domain/project/project';
 import { projectToJson } from '../../domain/export/svg';
 import { deliverFile } from '../export/files';
@@ -33,7 +34,7 @@ export function ShareProjectDialog({ project, onClose }: { project: Project; onC
       if ((error as DOMException)?.name !== 'AbortError') setStatus('Sharing was not completed. You can download the project instead.');
     }
   };
-  return <div className="uw-share-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="uw-share-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="uw-share-dialog" role="dialog" aria-modal="true" aria-labelledby="uw-share-title">
       <div className="uw-share-heading"><div><span className="uw-share-eyebrow">PROJECT ACCESS</span><h2 id="uw-share-title">Share project</h2></div><button className="uw-share-close" aria-label="Close sharing dialog" onClick={onClose}><Icon name="x" /></button></div>
       <p className="uw-share-project-name">{project.name}</p>
@@ -46,5 +47,5 @@ export function ShareProjectDialog({ project, onClose }: { project: Project; onC
       <div className="uw-share-explain"><strong>How collaborators open it</strong><p>Send the JSON backup to someone. They choose <b>Import</b> on the Unwritten Studio home screen, then work on their own copy.</p><p>Live cursors, email invitations, permissions, and automatic syncing require cloud accounts and a connected collaboration server; they are not enabled in this local release.</p></div>
       {status && <p className="uw-share-status" role="status">{status}</p>}
     </section>
-  </div>;
+  </div>, document.body);
 }
