@@ -39,3 +39,13 @@
 @media(max-width:1100px){.uw-feature-content{padding:26px}.uw-figma-feature{grid-template-columns:1fr 1fr}.uw-feature-content h2{font-size:26px}}
 @media(max-width:900px){.uw-home-content{padding:22px}.uw-figma-feature{margin-top:20px}.uw-feature-image{min-height:260px}.uw-feature-content{padding:23px}.uw-feature-actions{gap:10px}}
 @media(max-width:650px){.uw-home-content{padding:16px}.uw-hero{min-height:205px;padding:18px 2px 22px}.uw-hero h1{font-size:28px;letter-spacing:-1.1px}.uw-figma-feature{grid-template-columns:1fr}.uw-feature-image{min-height:0;height:255px}.uw-feature-content{padding:23px}.uw-feature-actions{margin-top:18px}.uw-project-section{margin-top:28px}.uw-home-top{height:62px}.uw-hero-actions{gap:7px}}
+
+/* Brand system — clean local SVG symbol, no decorative unicode. */
+.uw-brand-mark{background:#24242a;box-shadow:inset 0 1px 0 #ffffff1a;padding:4px;letter-spacing:0}
+.uw-mobile-brand{align-items:center;gap:7px}
+.uw-brand-words{letter-spacing:-.35px}
+.uw-hero{background:#f6f6f8}
+.uw-hero .uw-kicker-line{background:#7666f8}
+.uw-nav-link.active{background:#f0effc}
+.uw-nav-link.active svg{stroke:#6055c7}
+@media(max-width:650px){.uw-mobile-brand{display:flex}}

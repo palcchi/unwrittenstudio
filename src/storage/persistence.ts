@@ -3,6 +3,7 @@ import type { Project } from '../domain/project/project';
 import { createProject } from '../domain/project/project';
 import { isUsableImage } from '../domain/design/images';
 import { FONT_OPTIONS } from '../domain/design/text';
+import { isValidMotionEffects } from '../domain/motion/effects';
 
 const KEY = 'unwritten.projects.v2';
 type Envelope = { version: 2; projects: Project[] };
@@ -99,6 +100,7 @@ function usableComposition(value: unknown) {
     && Array.isArray(value.lights) && value.lights.every(light => record(light) && named(light))
     && Array.isArray(value.layers) && value.layers.every(layer => record(layer) && named(layer)
       && typeof layer.sourceLayerId === 'string' && Array.isArray(layer.properties)
+      && isValidMotionEffects(layer.effects)
       && (layer.baseValues === undefined || (record(layer.baseValues) && Object.entries(layer.baseValues).every(([key, value]) =>
         ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity', 'z', 'rotationX', 'rotationY', 'anchorX', 'anchorY'].includes(key) && finite(value))))
       && layer.properties.every(track => record(track) && typeof track.property === 'string'

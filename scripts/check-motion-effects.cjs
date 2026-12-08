@@ -1,0 +1,38 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const ts = require('typescript');
+require.extensions['.ts'] = (mod, file) => mod._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, file);
+const root = path.resolve(__dirname, '../src');
+const { createProject } = require(path.join(root, 'domain/project/project.ts'));
+const { compositionFrameToSvg, projectToJson } = require(path.join(root, 'domain/export/svg.ts'));
+const { isUsableProject, sanitizeProjects } = require(path.join(root, 'storage/persistence.ts'));
+const { EFFECT_PRESETS, motionEffectsCss, motionEffectsSvg, isValidMotionEffects } = require(path.join(root, 'domain/motion/effects.ts'));
+const project = createProject('Effects study', true);
+const first = project.compositions[0].layers[0];
+const effects = { blur: 3, brightness: 125, shadow: { x: 5, y: 9, blur: 16, opacity: .42, color: '#7666F8' } };
+assert.equal(isValidMotionEffects(effects), true);
+assert.equal(isValidMotionEffects({ blur: -1 }), false);
+assert.equal(isValidMotionEffects({ shadow: { ...effects.shadow, color: 'red' } }), false);
+assert.ok(motionEffectsCss(effects).includes('blur(3px)'));
+assert.ok(motionEffectsCss(effects).includes('brightness(125%)'));
+assert.ok(motionEffectsCss(effects).includes('drop-shadow('));
+const filter = motionEffectsSvg(effects, 'test-effect');
+assert.ok(filter.defs.includes('feGaussianBlur'));
+assert.ok(filter.defs.includes('feDropShadow'));
+assert.ok(filter.defs.includes('feComponentTransfer'));
+assert.equal(motionEffectsSvg({}, 'empty').defs, '');
+for (const preset of EFFECT_PRESETS) assert.ok(isValidMotionEffects(preset.effects));
+const changed = { ...project, compositions: project.compositions.map(c => ({ ...c, layers: c.layers.map(l => l.id === first.id ? { ...l, effects } : l) })) };
+const rendered = compositionFrameToSvg(changed, changed.compositions[0], 1);
+assert.ok(rendered.includes('motion-fx-'));
+assert.ok(rendered.includes('feDropShadow'));
+assert.ok(rendered.includes('feGaussianBlur'));
+const restored = sanitizeProjects(JSON.parse(projectToJson(changed)).projects);
+assert.equal(restored.length, 1);
+assert.deepEqual(restored[0].compositions[0].layers[0].effects, effects);
+const bad = { ...changed, compositions: changed.compositions.map(c => ({ ...c, layers: c.layers.map(l => l.id === first.id ? { ...l, effects: { blur: NaN } } : l) })) };
+assert.equal(isUsableProject(bad), false, 'invalid effect values cannot enter a JSON backup');
+console.log('Motion effects render and serialize consistently; invalid effects are rejected.');

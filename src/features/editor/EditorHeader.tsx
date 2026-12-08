@@ -1,4 +1,7 @@
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import type { Project } from '../../domain/project/project';
+import { ShareProjectDialog } from './ShareProjectDialog';
 import type { ReactNode } from 'react';
 import { Text } from '../../theme/typography';
 import { tokens as t } from '../../theme/tokens';
@@ -6,11 +9,13 @@ import { EditorButton } from './EditorControls';
 import { MenuButton } from './MenuButton';
 import type { MenuItem } from './Menu.types';
 import { Icon, type IconName } from '../../theme/icons';
+import { BrandMark } from '../../theme/BrandMark';
 
 type Action = { icon: IconName; label: string; press: () => void; disabled?: boolean; active?: boolean };
-type Props = { project: string; status: string; onHome: () => void; actions: Action[]; menus?: { label: string; items: MenuItem[] }[]; viewControls?: ReactNode };
+type Props = { project: string; status: string; onHome: () => void; actions: Action[]; menus?: { label: string; items: MenuItem[] }[]; viewControls?: ReactNode; shareProject?: Project };
 
-export function EditorHeader({ project, status, onHome, actions, menus, viewControls }: Props) {
+export function EditorHeader({ project, status, onHome, actions, menus, viewControls, shareProject }: Props) {
+  const [showShare, setShowShare] = useState(false);
   const { width } = useWindowDimensions();
   const compact = width < 900;
   const stacked = width < 640;
@@ -25,6 +30,7 @@ export function EditorHeader({ project, status, onHome, actions, menus, viewCont
     <View style={[s.root, compact && s.compact, stacked && s.stacked]}>
       <View style={s.identity}>
         <EditorButton icon="chevL" label="Back to projects" iconOnly touch={compact} onPress={onHome} />
+        {!stacked && <BrandMark size={26} />}
         <View style={s.name}>
           <Text numberOfLines={1} style={s.title}>{project}</Text>
           <span className="editor-save-status" role="status" aria-label={status} title={status}>
@@ -45,8 +51,10 @@ export function EditorHeader({ project, status, onHome, actions, menus, viewCont
       )}
       <View style={s.actions}>
         {viewControls}
+        {shareProject && <EditorButton icon="external" label="Share project" primary={false} touch={compact} iconOnly={compact} onPress={() => setShowShare(true)} />}
         {actions.filter(action => !compact || action !== exportAction).map(renderAction)}
       </View>
+      {showShare && shareProject && <ShareProjectDialog project={shareProject} onClose={() => setShowShare(false)} />}
     </View>
   );
 }

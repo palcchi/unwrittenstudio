@@ -3,6 +3,7 @@ import { EditorHeader } from '../editor/EditorHeader';
 import { EditorToolbar, WorkspaceModeSwitch } from '../editor/EditorToolbar';
 import { CanvasZoomMenu } from '../editor/CanvasZoomMenu';
 import { MotionCanvas } from './MotionCanvas';
+import { EFFECT_PRESETS } from '../../domain/motion/effects';
 import { Timeline } from './Timeline';
 import { MotionCurveEditor } from './MotionCurveEditor';
 import { MotionProperties, motionPropertyLabel } from './MotionProperties';
@@ -240,7 +241,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
   }, [compDuration]);
 
   if (!comp) return <View style={s.root}>
-    <EditorHeader project={project.name} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+    <EditorHeader shareProject={project} project={project.name} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
       actions={[
         { icon: 'undo', label: 'Undo', press: undo, disabled: !canUndo },
         { icon: 'redo', label: 'Redo', press: redo, disabled: !canRedo },
@@ -371,6 +372,58 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
         {selMotion?.orphaned && <Text style={s.selType}>{sources.has(selMotion.sourceLayerId) ? 'Unlinked animation' : 'Source deleted'}</Text>}
         {inspectorTab === 'effects' ? (
           selMotion ? <>
+            <View style={[s.actionRow, { marginBottom: 8 }]}><Text style={s.groupTitle}>Effect presets</Text>
+              <EditorButton label="Reset all effects" icon="undo" iconOnly disabled={selMotion.locked || !selMotion.effects} onPress={() => patchLayer(selMotion.id, l => ({ ...l, effects: undefined }))} /></View>
+            <View style={[s.interpWrap, { marginBottom: 14 }]}>
+              {EFFECT_PRESETS.map(preset => <Pressable key={preset.name} disabled={selMotion.locked} accessibilityRole="button"
+                accessibilityLabel={`Apply ${preset.name} effects`} onPress={() => patchLayer(selMotion.id, l => ({ ...l, effects: preset.effects }))}
+                style={{ paddingHorizontal: 10, paddingVertical: 8, backgroundColor: t.color.field, borderRadius: 7, borderWidth: 1, borderColor: t.color.divider }}>
+                <Text style={s.kfText}>{preset.name}</Text>
+              </Pressable>)}
+            </View>
+            <Text style={s.groupTitle}>Appearance</Text>
+            <View style={s.grid2}>
+              {(['blur', 'brightness'] as const).map(field => <View key={field} style={s.fieldBox}>
+                <Text style={s.fieldK}>{field === 'blur' ? 'Blur (px)' : 'Brightness (%)'}</Text>
+                <TextInput keyboardType="numeric" accessibilityLabel={field === 'blur' ? 'Effect blur' : 'Effect brightness'}
+                  editable={!selMotion.locked} style={s.fieldV}
+                  value={String(selMotion.effects?.[field] ?? (field === 'blur' ? 0 : 100))}
+                  onChangeText={raw => {
+                    const n = Number(raw);
+                    if (!raw.trim() || !Number.isFinite(n)) return;
+                    const limit = field === 'blur' ? 50 : 300;
+                    patchLayer(selMotion.id, layer => ({ ...layer, effects: { ...layer.effects, [field]: Math.max(0, Math.min(limit, n)) } }));
+                  }} />
+              </View>)}
+            </View>
+            <View style={[s.actionRow, { marginTop: 12 }]}>
+              <Text style={s.actionHeading}>Drop shadow</Text>
+              <EditorButton icon={selMotion.effects?.shadow ? 'eye' : 'plus'} label={selMotion.effects?.shadow ? 'Remove drop shadow' : 'Add drop shadow'} iconOnly
+                disabled={selMotion.locked} onPress={() => patchLayer(selMotion.id, layer => ({ ...layer, effects: { ...layer.effects,
+                  shadow: layer.effects?.shadow ? undefined : { x: 0, y: 8, blur: 16, opacity: .22, color: '#1F2340' } } }))} />
+            </View>
+            {selMotion.effects?.shadow && <>
+              <View style={s.grid2}>
+                {(['x', 'y', 'blur', 'opacity'] as const).map(field => <View key={field} style={s.fieldBox}>
+                  <Text style={s.fieldK}>{field === 'x' ? 'Offset X' : field === 'y' ? 'Offset Y' : field === 'blur' ? 'Softness' : 'Opacity (%)'}</Text>
+                  <TextInput keyboardType="numeric" editable={!selMotion.locked} style={s.fieldV}
+                    accessibilityLabel={`Effect shadow ${field}`}
+                    value={String(field === 'opacity' ? Math.round(selMotion.effects!.shadow!.opacity * 100) : selMotion.effects!.shadow![field])}
+                    onChangeText={raw => {
+                      const n = Number(raw);
+                      if (!raw.trim() || !Number.isFinite(n)) return;
+                      const value = field === 'opacity' ? Math.max(0, Math.min(100, n)) / 100 : field === 'blur' ? Math.max(0, Math.min(100, n)) : Math.max(-1000, Math.min(1000, n));
+                      patchLayer(selMotion.id, layer => ({ ...layer, effects: { ...layer.effects, shadow: { ...layer.effects!.shadow!, [field]: value } } }));
+                    }} />
+                </View>)}
+              </View>
+              <View style={[s.interpWrap, { marginTop: 8, marginBottom: 10 }]}>
+                {['#1F2340', '#7666F8', '#FFFFFF', '#000000'].map(color =>
+                  <Pressable key={color} accessibilityRole="button" accessibilityLabel={`Shadow color ${color}`}
+                    disabled={selMotion.locked} onPress={() => patchLayer(selMotion.id, layer => ({ ...layer, effects: { ...layer.effects, shadow: { ...layer.effects!.shadow!, color } } }))}
+                    style={{ width: 30, height: 30, borderRadius: 7, backgroundColor: color, borderWidth: selMotion.effects!.shadow!.color === color ? 3 : 1, borderColor: selMotion.effects!.shadow!.color === color ? t.color.accent : t.color.divider }} />)}
+              </View>
+            </>}
             <Text style={s.groupTitle}>Color overlay</Text>
             <View style={s.interpWrap}>{['#263449', '#697DF8', '#EE725A', '#37B79A', '#FFFFFF'].map(color =>
               <Pressable key={color} disabled={selMotion.locked} accessibilityRole="button" accessibilityLabel={`Apply color ${color}`}
@@ -480,7 +533,7 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
   return (
     <View style={s.root}>
       {exporting && <ExportDialog name={comp.name} width={comp.width} height={comp.height} duration={comp.duration} frameRate={comp.frameRate} time={time} frame={seconds => compositionFrameToSvg(proj, comp, seconds)} close={() => setExporting(false)} />}
-      <EditorHeader project={project.name} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+      <EditorHeader shareProject={project} project={project.name} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
         viewControls={narrow ? canvasZoom : undefined}
         menus={[
           { label: 'File', items: [
