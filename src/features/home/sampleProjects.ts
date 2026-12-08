@@ -1,8 +1,8 @@
 
-import { createId, createLayer, type DesignLayer, type LayerKind } from '../domain/design/document';
-import { insertComponentInstance } from '../domain/design/components';
-import { createProject, ensureComposition, type Project } from '../domain/project/project';
-import type { AnimatableProperty, Interpolation, MotionEffects } from '../domain/motion/composition';
+import { createId, createLayer, type DesignLayer, type LayerKind } from '../../domain/design/document';
+import { insertComponentInstance } from '../../domain/design/components';
+import { createProject, ensureComposition, type Project } from '../../domain/project/project';
+import type { AnimatableProperty, Interpolation, MotionEffects } from '../../domain/motion/composition';
 
 export type SampleKind = 'brand' | 'components' | 'motion';
 export const SAMPLE_DETAILS: { kind: SampleKind; name: string; category: string; description: string; tone: string }[] = [

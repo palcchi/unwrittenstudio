@@ -79,7 +79,7 @@ export function HomeScreen({ projects, onOpen, onCreate, onSample, onDuplicate, 
         <section className="uw-featured-samples" aria-label="Sample projects">
           <div className="uw-samples-heading"><div><div className="uw-eyebrow">EXPLORE THE STUDIO</div><h2>Made to inspire.</h2></div><span>Three editable projects. Design, components and motion.</span></div>
           <div className="uw-sample-grid">
-            {SAMPLE_DETAILS.map((sample,i)=>{
+            {SAMPLE_DETAILS.map(sample=>{
               const existing=projects.find(p=>p.name===sample.name);
               return <button key={sample.kind} className={`uw-sample-card uw-sample-${sample.kind}`} onClick={()=>onSample(sample.kind)} aria-label={`Open ${sample.name} sample project`}>
                 <div className="uw-sample-art" style={{background:sample.tone}}>
