@@ -3,6 +3,7 @@ import type { DesignDocument, DesignLayer } from '../design/document';
 import { layoutText } from '../design/text';
 import { imagePlacement, isUsableImage } from '../design/images';
 import type { Composition } from '../motion/composition';
+import { motionEffectsSvg } from '../motion/effects';
 import { evaluateCompositionAtTime } from '../animation/evaluate';
 import type { Project } from '../project/project';
 
@@ -84,7 +85,8 @@ function frameContentSvg(doc: DesignDocument, frame: DesignLayer, comp?: Composi
       const id = `frame-clip-${clipId++}`;
       nested = `<defs><clipPath id="${id}"><rect width="${num(layer.width)}" height="${num(layer.height)}" rx="${num(layer.cornerRadius)}"/></clipPath></defs><g clip-path="url(#${id})">${nested}</g>`;
     }
-    return `<g data-layer-id="${esc(layer.id)}" opacity="${num(value?.opacity ?? layer.opacity)}" transform="matrix(${matrix.join(' ')})">${own}${nested}</g>`;
+    const fx = motionEffectsSvg(value?.motion.effects, `motion-fx-${clipId++}`);
+    return `${fx.defs}<g data-layer-id="${esc(layer.id)}" opacity="${num(value?.opacity ?? layer.opacity)}" transform="matrix(${matrix.join(' ')})"${fx.attribute}>${own}${nested}</g>`;
   }
 
   if (!frame.visible) return '';

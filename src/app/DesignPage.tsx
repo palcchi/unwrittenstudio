@@ -28,6 +28,7 @@ export function DesignPage() {
       durable={durable}
       doc={project.design}
       projectName={project.name}
+      projectSnapshot={project}
       history={editor.history}
       checkHierarchy={next => motionHierarchyError(project, normalizeDesignEdit(project.design, next))}
       onChange={(design, phase) => editor.change(current => ({ ...current, design }), phase)}

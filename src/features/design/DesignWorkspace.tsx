@@ -30,8 +30,9 @@ import { createPage, pageLayers, sourceFrame } from '../../domain/design/pages';
 import { layerState, parentDelta, selectionRoots, worldBounds } from '../../domain/design/geometry';
 import { designFrameToSvg } from '../../domain/export/svg';
 import type { EditPhase, ProjectHistoryControls } from '../../domain/commands/projectHistory';
+import type { Project } from '../../domain/project/project';
 
-type Props = { doc: DesignDocument; projectName: string; onChange: (d: DesignDocument, phase?: EditPhase) => void; history: ProjectHistoryControls; onBack: () => void; initialFrame?: string; initialPage?: string; onPageChange?: (id: string) => void; durable: boolean; onMotion: (id: string) => void; checkHierarchy?: (next: DesignDocument) => string | undefined };
+type Props = { doc: DesignDocument; projectName: string; projectSnapshot: Project; onChange: (d: DesignDocument, phase?: EditPhase) => void; history: ProjectHistoryControls; onBack: () => void; initialFrame?: string; initialPage?: string; onPageChange?: (id: string) => void; durable: boolean; onMotion: (id: string) => void; checkHierarchy?: (next: DesignDocument) => string | undefined };
 type InspectorTab = 'design' | 'prototype';
 const iconFor = (type: LayerKind): IconName => (type === 'frame' ? 'frame' : type === 'text' ? 'text' : type === 'ellipse' ? 'ellipse' : type === 'line' ? 'line' : type === 'image' ? 'image' : 'rect');
 
@@ -90,7 +91,7 @@ const h = StyleSheet.create({
   br: { position: 'absolute', right: -5, bottom: -5, width: 9, height: 9, backgroundColor: '#FFF', borderWidth: 2, borderColor: t.color.accent, borderRadius: 2 },
 });
 
-export function DesignWorkspace({ doc, projectName, onChange, history, onBack, onMotion, initialFrame, initialPage, onPageChange, durable, checkHierarchy }: Props) {
+export function DesignWorkspace({ doc, projectName, projectSnapshot, onChange, history, onBack, onMotion, initialFrame, initialPage, onPageChange, durable, checkHierarchy }: Props) {
   const { width: winW, height: winH } = useWindowDimensions();
   const narrow = winW < 1024;
   const initialRoot = doc.layers.find(l => l.id === initialFrame);
@@ -482,7 +483,7 @@ export function DesignWorkspace({ doc, projectName, onChange, history, onBack, o
         </View>}
       </Modal>
       {exporting && frame && <ExportDialog name={frame.name} width={frame.width} height={frame.height} frame={() => designFrameToSvg(doc, frame.id)!} close={() => setExporting(false)} />}
-      <EditorHeader project={projectName} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
+      <EditorHeader shareProject={projectSnapshot} project={projectName} status={durable ? 'Saved on device' : 'Session only'} onHome={onBack}
         viewControls={narrow ? canvasZoom : undefined}
         menus={menuItems} actions={[
           ...(narrow ? [

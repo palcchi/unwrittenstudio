@@ -36,7 +36,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:domain": "node scripts/check-design-pages.cjs && node scripts/check-design-precision.cjs && node scripts/check-layout.cjs && node scripts/check-components.cjs && node scripts/check-timeline.cjs && node scripts/check-curves.cjs && node scripts/check-editor-workflows.cjs && node scripts/check-hierarchy.cjs && node scripts/check-typography.cjs && node scripts/check-images.cjs && node scripts/check-responsive-layout.cjs && node scripts/check-constraints.cjs",
+    "test:domain": "node scripts/check-design-pages.cjs && node scripts/check-design-precision.cjs && node scripts/check-layout.cjs && node scripts/check-components.cjs && node scripts/check-timeline.cjs && node scripts/check-curves.cjs && node scripts/check-editor-workflows.cjs && node scripts/check-hierarchy.cjs && node scripts/check-typography.cjs && node scripts/check-images.cjs && node scripts/check-responsive-layout.cjs && node scripts/check-constraints.cjs && node scripts/check-motion-effects.cjs",
     "test:web": "node scripts/check-web-pages.cjs && node scripts/check-animation-workflows-web.cjs && node scripts/check-design-workflows-web.cjs && node scripts/check-components-web.cjs && node scripts/check-content-workflows-web.cjs && node scripts/check-responsive-layout-web.cjs && node scripts/check-portfolio-home-web.cjs",
     "test:preview": "node scripts/check-preview.cjs"
   },

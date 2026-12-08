@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { evaluateCompositionAtTime } from '../../domain/animation/evaluate';
+import { motionEffectsCss } from '../../domain/motion/effects';
 import type { DesignDocument, DesignLayer } from '../../domain/design/document';
 import { layerState, worldBounds } from '../../domain/design/geometry';
 import { pageLayers, sourceFrame } from '../../domain/design/pages';

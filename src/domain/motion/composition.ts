@@ -26,6 +26,8 @@ export type Transform3D = { z: number; rotationX: number; rotationY: number; anc
 export type Camera = { x: number; y: number; z: number; rotationX: number; rotationY: number; rotationZ: number; fov: number };
 export type Light = { id: string; name: string; kind: 'point' | 'ambient'; x: number; y: number; z: number; intensity: number; color: string };
 
+export type MotionEffects = { blur?: number; brightness?: number; shadow?: { x: number; y: number; blur: number; opacity: number; color: string } };
+
 export type MotionLayer = {
   id: string; sourceLayerId: string; name: string; // name mirrors source (renames propagate on sync)
   visible: boolean; locked: boolean; orphaned: boolean; // orphaned = source deleted; keyframes kept
@@ -35,6 +37,7 @@ export type MotionLayer = {
   baseValues?: Partial<Record<AnimatableProperty, number>>;
   textOverride?: string;
   fillOverride?: string;
+  effects?: MotionEffects;
   parentId?: string | null; // MotionLayer id of the parent (AE parenting, position inheritance)
   anchorX?: number; anchorY?: number; // anchor point in source-layer pixels; keyframable via anchorX/anchorY
 };

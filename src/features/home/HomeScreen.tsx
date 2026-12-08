@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Icon, type IconName } from '../../theme/icons';
+import { BrandMark } from '../../theme/BrandMark';
 import type { Project } from '../../domain/project/project';
 import { framesOf, type DesignLayer } from '../../domain/design/document';
 import { projectsToJson } from '../../domain/export/svg';
@@ -78,7 +79,7 @@ export function HomeScreen({ projects, onOpen, onCreate, onDemo, onFigmaDemo, on
   };
   return <div className="uw-home">
     <aside className="uw-home-aside">
-      <div className="uw-brand"><div className="uw-brand-mark">u<span>.</span></div><div className="uw-brand-words">unwritten <span>studio</span></div></div>
+      <div className="uw-brand"><div className="uw-brand-mark"><BrandMark size={28} inverse /></div><div className="uw-brand-words">unwritten <span>studio</span></div></div>
       <div className="uw-aside-caption">WORKSPACE</div>
       <nav className="uw-side-nav" aria-label="Project navigation">{navItems.map(item =>
         <button key={item.key} type="button" className={nav === item.key ? 'uw-nav-link active' : 'uw-nav-link'} onClick={() => setNav(item.key)} aria-current={nav === item.key ? 'page' : undefined}><Icon name={item.icon} size={17} color={nav === item.key ? "#242428" : "#85858d"} />{item.title}<span className="uw-nav-count">{item.key === 'starred' ? projects.filter(p => p.starred).length : projects.length}</span></button>
@@ -86,7 +87,7 @@ export function HomeScreen({ projects, onOpen, onCreate, onDemo, onFigmaDemo, on
       <div className="uw-aside-bottom"><div className="uw-aside-note"><span className="uw-status-dot" /> Saved on this device</div><div className="uw-aside-foot">Design and motion, together.</div></div>
     </aside>
     <main className="uw-home-main">
-      <header className="uw-home-top"><div className="uw-mobile-brand">unwritten <span>studio</span></div><div className="uw-top-location">Workspace <span>/</span> {navItems.find(x => x.key === nav)?.title}</div><div className="uw-top-actions"><button className="uw-quiet-action" onClick={importProjects} aria-label="Import Project"><Icon name="plus" size={16} /> <span>Import</span></button><button className="uw-quiet-action" onClick={backup} aria-label="Export all projects as JSON"><Icon name="export" size={16} /> <span>Backup</span></button><button className="uw-primary-action" onClick={onCreate} aria-label="New project"><Icon name="plus" size={16} color="#fff" /> New project</button></div></header>
+      <header className="uw-home-top"><div className="uw-mobile-brand"><BrandMark size={23} /> unwritten <span>studio</span></div><div className="uw-top-location">Workspace <span>/</span> {navItems.find(x => x.key === nav)?.title}</div><div className="uw-top-actions"><button className="uw-quiet-action" onClick={importProjects} aria-label="Import Project"><Icon name="plus" size={16} /> <span>Import</span></button><button className="uw-quiet-action" onClick={backup} aria-label="Export all projects as JSON"><Icon name="export" size={16} /> <span>Backup</span></button><button className="uw-primary-action" onClick={onCreate} aria-label="New project"><Icon name="plus" size={16} color="#fff" /> New project</button></div></header>
       <div className="uw-home-scroll"><div className="uw-home-content">
         <div className="uw-hero"><div><div className="uw-kicker"><span className="uw-kicker-line" /> YOUR CREATIVE SPACE</div><h1>{nav === 'starred' ? 'Your favorites.' : nav === 'all' ? 'All your work.' : 'Make something remarkable.'}</h1><p>One place to design, animate, and bring your ideas to life.</p><div className="uw-hero-actions"><button onClick={onCreate} className="uw-hero-primary">New design <Icon name="plus" size={15} color="#fff" /></button>{onDemo && <button onClick={onDemo} className="uw-hero-secondary">Explore sample project <Icon name="chevR" size={15} /></button>}</div></div></div>
         <section className="uw-figma-feature" aria-label="Featured Figma project">
