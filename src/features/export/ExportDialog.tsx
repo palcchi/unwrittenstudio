@@ -8,6 +8,7 @@ import { formatTimecode } from '../../domain/timeline/time';
 import { EditorButton } from '../editor/EditorControls';
 import { Icon } from '../../theme/icons';
 import { embedExportFonts } from './fonts';
+import { exportVideo, videoExportSize } from './video';
 
 type Props = { name: string; width: number; height: number; frame: (time: number) => string;
   duration?: number; frameRate?: number; time?: number; close: () => void };
@@ -17,7 +18,7 @@ export function ExportDialog({ name, width, height, frame, duration = 0, frameRa
   const task = useRef<AbortController | null>(null);
   useEffect(() => () => task.current?.abort(), []);
   const cancel = () => { task.current?.abort(); close(); };
-  async function save(format: 'svg' | 'png' | 'jpeg' | 'gif') {
+  async function save(format: 'svg' | 'png' | 'jpeg' | 'gif' | 'mp4' | 'webm') {
     if (task.current) return;
     const job = new AbortController();
     task.current = job;
@@ -31,8 +32,13 @@ export function ExportDialog({ name, width, height, frame, duration = 0, frameRa
         const result = await deliverFile(base + '.svg', svg, 'image/svg+xml');
         if (!job.signal.aborted) setMessage(result);
       } else {
-        const { exportRaster } = await import('./raster');
-        await exportRaster({ format, width, height, frame, name: base, time, duration, frameRate, signal: job.signal, progress: setPercent });
+        const options = { width, height, frame, name: base, time, duration, frameRate, signal: job.signal, progress: setPercent };
+        if (format === 'mp4' || format === 'webm') {
+          await exportVideo(options, format);
+        } else {
+          const { exportRaster } = await import('./raster');
+          await exportRaster({ ...options, format });
+        }
         if (!job.signal.aborted) setMessage('Downloaded ' + base + '.' + format);
       }
     } catch (error) { if (!job.signal.aborted) setMessage(error instanceof Error ? error.message : 'Export failed.'); }
@@ -40,6 +46,8 @@ export function ExportDialog({ name, width, height, frame, duration = 0, frameRa
   }
   const formats = Platform.OS === 'web' ? ['svg','png','jpeg'] as const : ['svg'] as const;
   const gifScale = Math.min(1, 640 / Math.max(width, height));
+  const videoSize = videoExportSize(width, height);
+  const hasVideoEncoder = typeof VideoEncoder !== 'undefined';
   return <Modal transparent animationType="fade" onRequestClose={cancel}><View style={s.backdrop}><View style={s.sheet}>
     <View style={s.header}>
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}><Text style={s.title}>Export</Text><Text numberOfLines={1} style={s.note}>{name}</Text></View>
@@ -63,6 +71,19 @@ export function ExportDialog({ name, width, height, frame, duration = 0, frameRa
           onKeyUp={event => { if (event.code === 'Space') event.stopPropagation(); }}>GIF</button>
         <Text style={s.note}>{Math.round(width * gifScale)} × {Math.round(height * gifScale)}{`\n`}{duration}s · {Math.min(frameRate, 15)} FPS</Text>
       </div>
+      {hasVideoEncoder && <div className="export-animation-row">
+        {(['mp4', 'webm'] as const).map(format => (
+          <button key={format} type="button" className="export-format"
+            aria-label={`Export ${format === 'mp4' ? 'MP4' : 'WebM'} video`}
+            disabled={percent !== null} onClick={() => save(format)}
+            onKeyDown={event => { if (event.code === 'Space') event.stopPropagation(); }}
+            onKeyUp={event => { if (event.code === 'Space') event.stopPropagation(); }}>
+            {format === 'mp4' ? 'MP4' : 'WebM'}
+          </button>
+        ))}
+        <Text style={s.note}>{videoSize.width} × {videoSize.height}{`\n`}{duration}s · {frameRate} FPS</Text>
+      </div>}
+
     </View>}
     {percent !== null && <View style={s.sectionBody}>
       <Text accessibilityLiveRegion="polite" style={s.note}>Rendering {percent}%</Text>

@@ -87,7 +87,7 @@ const styles: Record<string, CSSProperties> = {
   count: { marginLeft: 'auto', color: t.color.textMuted, fontSize: 10 },
   grid: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8, marginTop: 4 },
   field: { display: 'flex', alignItems: 'center', minWidth: 0, minHeight: 36, gap: 6, padding: '0 8px', borderRadius: 8,
-    border: '1px solid transparent', background: t.color.field },
+    borderWidth: 1, borderStyle: 'solid', borderColor: 'transparent', background: t.color.field },
   focused: { borderColor: t.color.accent, background: '#FFFFFF' },
   prefix: { flexShrink: 0, color: t.color.textSecondary, fontSize: 10 },
   input: { display: 'block', flex: 1, minWidth: 0, width: 0, padding: '8px 0', border: 0, outline: 'none',

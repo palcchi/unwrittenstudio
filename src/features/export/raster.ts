@@ -1,5 +1,6 @@
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 import { embedExportFonts } from './fonts';
+import { downloadBlob } from './download';
 
 type Options = { format: 'png' | 'jpeg' | 'gif'; frame: (seconds: number) => string; width: number; height: number;
   duration: number; frameRate: number; time: number; name: string; signal: AbortSignal; progress: (percent: number) => void };
@@ -18,16 +19,8 @@ export async function exportRaster(options: Options) {
   const encoder = animated ? GIFEncoder() : null;
   for (let i = 0; i < count; i++) {
     if (signal.aborted) return;
-    const svg = await embedExportFonts(frame(animated ? i / fps : options.time));
+    await drawExportFrame(ctx, frame(animated ? i / fps : options.time), signal);
     if (signal.aborted) return;
-    const image = new Image();
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-    try {
-      image.src = url;
-      await image.decode();
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    } finally { URL.revokeObjectURL(url); }
     if (encoder) {
       const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const palette = quantize(data, 256);
@@ -42,10 +35,21 @@ export async function exportRaster(options: Options) {
   const blob = encoder ? new Blob([encoder.bytes()], { type: 'image/gif' }) :
     await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Image encoding failed.')), 'image/' + format));
   if (signal.aborted) return;
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = options.name + '.' + format;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(options.name + '.' + format, blob);
+}
+
+export async function drawExportFrame(ctx: CanvasRenderingContext2D, source: string, signal: AbortSignal) {
+  const svg = await embedExportFonts(source);
+  if (signal.aborted) return;
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  const image = new Image();
+  try {
+    image.src = url;
+    await image.decode();
+    if (signal.aborted) return;
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.drawImage(image, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

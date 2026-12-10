@@ -10,17 +10,24 @@ export function downloadTextFile(filename: string, text: string, mime = 'image/s
     const urlApi = (globalThis as any).URL;
     if (!doc?.createElement || !urlApi?.createObjectURL) return 'unsupported';
     const blob = new (globalThis as any).Blob([text], { type: `${mime};charset=utf-8` });
-    const url = urlApi.createObjectURL(blob);
-    const a = doc.createElement('a');
-    a.href = url;
-    a.download = filename;
-    doc.body?.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => urlApi.revokeObjectURL(url), 1000);
+    downloadBlob(filename, blob);
     return 'downloaded';
   } catch {
     return 'unsupported';
+  }
+}
+
+export function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
 

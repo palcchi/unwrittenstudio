@@ -6,8 +6,8 @@ Unwritten Studio is a local-first design and motion editor focused on desktop we
 
 1. Choose **New project**. It starts with an empty Page 1. Choose **Frame** to draw a frame, or use **File → New frame**. The example project on the home screen is also available to explore.
 2. In **Design**, open **Shape tools** and choose Rectangle, Ellipse or Line, or choose **Add Text**, then drag on the canvas to draw it inside the frame. Select the layer and use the inspector to set its size and position. On a phone, the layer and inspector buttons are in the top toolbar.
-3. Choose **Motion**. The same page stays visible, including neighboring frames. The active frame supplies the composition and timeline; click another frame to work on its animation. In the inspector, edit the selected layer’s **Position X** value at the playhead. Move forward in the timeline and enter a different value. Press **Play** to see the movement.
-4. Use **Export** for the current frame. Web supports SVG, PNG, JPEG and animated GIF. The projects screen can export a JSON backup that can be imported later.
+3. Choose **Motion**. The same page stays visible, including neighboring frames. The active frame supplies the composition and timeline; click another frame to work on its animation. In the inspector, enable **Auto-key** and edit the selected layer’s **Position X** value at the playhead. Move forward in the timeline and enter a different value. Press **Play** to see the movement.
+4. Use **Export** for the current frame. Web supports SVG, PNG, JPEG, animated GIF, and MP4 or WebM video on browsers with compatible video encoders. Video export uses a white background for transparent areas and fits within 1280 pixels on its longest edge. The projects screen can export a JSON backup that can be imported later.
 
 To make a tap-through prototype, add a second frame in Design. Select a layer on the first frame, open **Prototype**, choose a destination, then select **Preview prototype**.
 
@@ -67,6 +67,6 @@ The app uses hash URLs, such as `/unwrittenstudio/#/project/<id>/design`, so ref
 
 Projects are saved in the browser's localStorage. The existing project format and storage keys are preserved by the migration. Storage belongs to a browser origin: projects on localhost, a Codespaces preview, and GitHub Pages are separate. Export a JSON backup on the old address and import it on the new address to move a project.
 
-The supported delivery target is the web editor. This migration does not produce Android or iOS applications. SVG, PNG, JPEG, animated GIF, and project JSON export continue through the browser implementations.
+The supported delivery target is the web editor. This migration does not produce Android or iOS applications. The browser handles still image, GIF, video, and project JSON export locally.
 
 See the [architecture](./docs/ARCHITECTURE.md), [migration notes](./docs/WEB_MIGRATION.md), [roadmap](./docs/ROADMAP.md), and [Figma feature and workflow audit](./docs/FIGMA_GAP_AUDIT.md). The [QA report](./docs/QA_REPORT.md) also contains historical checks from earlier versions.

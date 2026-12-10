@@ -281,16 +281,20 @@ export function MotionWorkspace({ project, durable, onChange, history, onBack, o
     ]);
   };
   const motionLayerRow = (layer: MotionLayer, depth = 0) => (
-    <Pressable key={layer.id} accessibilityRole="button" accessibilityLabel={`Select ${layer.name} in layers`} accessibilityState={{ selected: selectedLayerId === layer.id }} onPress={() => { setSelectedLayerId(layer.id); setSelectedKeys([]); }} style={[s.layerRow, { paddingLeft: 8 + Math.min(depth, 8) * 12 }, selectedLayerId === layer.id && s.layerSel]}>
-      <Icon name={sourceIcon(sources.get(layer.sourceLayerId))} size={16} color={t.color.textSecondary} />
-      <Text style={[s.layerName, selectedLayerId === layer.id && s.layerNameOn, layer.orphaned && { color: t.color.danger }]} numberOfLines={1}>{layer.name}{layer.orphaned ? sources.has(layer.sourceLayerId) ? ' · unlinked' : ' · deleted' : ''}</Text>
-      <Pressable onPress={event => { event.stopPropagation(); patchLayer(layer.id, previous => ({ ...previous, visible: !previous.visible })); }} style={s.eyeHit} accessibilityRole="button" accessibilityLabel={layer.visible ? `Hide ${layer.name} in preview` : `Show ${layer.name} in preview`}>
+    <View key={layer.id} style={[s.layerRow, { paddingLeft: 8 + Math.min(depth, 8) * 12 }, selectedLayerId === layer.id && s.layerSel]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Select ${layer.name} in layers`}
+        accessibilityState={{ selected: selectedLayerId === layer.id }} style={s.layerPick}
+        onPress={() => { setSelectedLayerId(layer.id); setSelectedKeys([]); }}>
+        <Icon name={sourceIcon(sources.get(layer.sourceLayerId))} size={16} color={t.color.textSecondary} />
+        <Text style={[s.layerName, selectedLayerId === layer.id && s.layerNameOn, layer.orphaned && { color: t.color.danger }]} numberOfLines={1}>{layer.name}{layer.orphaned ? sources.has(layer.sourceLayerId) ? ' · unlinked' : ' · deleted' : ''}</Text>
+      </Pressable>
+      <Pressable onPress={() => patchLayer(layer.id, previous => ({ ...previous, visible: !previous.visible }))} style={s.eyeHit} accessibilityRole="button" accessibilityLabel={layer.visible ? `Hide ${layer.name} in preview` : `Show ${layer.name} in preview`}>
         <Icon name={layer.visible ? 'eye' : 'eyeOff'} size={14} color={layer.visible ? t.color.textSecondary : t.color.textMuted} />
       </Pressable>
-      <Pressable onPress={event => { event.stopPropagation(); patchLayer(layer.id, previous => ({ ...previous, locked: !previous.locked })); }} style={s.eyeHit} accessibilityRole="button" accessibilityLabel={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}>
+      <Pressable onPress={() => patchLayer(layer.id, previous => ({ ...previous, locked: !previous.locked }))} style={s.eyeHit} accessibilityRole="button" accessibilityLabel={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`}>
         <Icon name={layer.locked ? 'lock' : 'unlock'} size={13} color={layer.locked ? t.color.text : t.color.textMuted} />
       </Pressable>
-    </Pressable>
+    </View>
   );
   const browserPanel = (
     <View style={[s.left, narrow && s.overlayPanel, narrow && { maxHeight: winH * 0.65 }]}>
@@ -634,6 +638,7 @@ const s = StyleSheet.create({
   compNameOn: { color: t.color.text, fontWeight: '600' },
   layerRow: { flexDirection: 'row', gap: 8, minHeight: 34, paddingHorizontal: 8, alignItems: 'center', borderRadius: 6 },
   layerSel: { backgroundColor: t.color.selected },
+  layerPick: { flex: 1, minWidth: 0, minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 8 },
   layerName: { fontSize: 13, color: t.color.text, flex: 1 },
   layerNameOn: { color: t.color.text, fontWeight: '600' },
   center: { flex: 1, minWidth: 0, minHeight: 0, backgroundColor: '#FFFFFF', overflow: 'hidden' },
